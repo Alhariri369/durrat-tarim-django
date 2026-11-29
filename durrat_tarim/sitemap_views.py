@@ -37,7 +37,7 @@ def index(
     request,
     sitemaps,
     template_name="sitemap_index.xml",
-    content_type="application/xml",
+    content_type="application/xml; charset=utf-8",
     sitemap_url_name="django.contrib.sitemaps.views.sitemap",
 ):
     protocol = request.scheme
@@ -49,6 +49,8 @@ def index(
     for section, sitemap_class in sitemaps.items():
         if callable(sitemap_class):
             sitemap_class = sitemap_class()
+        if sitemap_class.paginator.count == 0:
+            continue
         section_protocol = protocol if sitemap_class.protocol is None else sitemap_class.protocol
         sitemap_url = reverse(sitemap_url_name, kwargs={"section": section})
         absolute_url = f"{section_protocol}://{site.domain}{sitemap_url}"
@@ -66,7 +68,7 @@ def index(
     response = TemplateResponse(
         request, template_name, {"sitemaps": entries}, content_type=content_type, headers=headers
     )
-    response.headers["X-Robots-Tag"] = "noindex, noodp, noarchive"
+    response.headers["X-Robots-Tag"] = "noindex"
     return response
 
 
@@ -75,7 +77,7 @@ def sitemap(
     sitemaps,
     section=None,
     template_name="sitemap.xml",
-    content_type="application/xml",
+    content_type="application/xml; charset=utf-8",
 ):
     protocol = request.scheme
     site = RequestSite(request)
@@ -111,5 +113,5 @@ def sitemap(
     response = TemplateResponse(
         request, template_name, {"urlset": urls}, content_type=content_type, headers=headers
     )
-    response.headers["X-Robots-Tag"] = "noindex, noodp, noarchive"
+    response.headers["X-Robots-Tag"] = "noindex"
     return response

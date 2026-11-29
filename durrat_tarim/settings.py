@@ -110,6 +110,7 @@ if USE_REMOTE_DB and all(
             "CONN_HEALTH_CHECKS": True,
             "DISABLE_SERVER_SIDE_CURSORS": True,
             "OPTIONS": {
+                "prepare_threshold": None,
                 "keepalives": 1,
                 "keepalives_idle": 20,
                 "keepalives_interval": 10,

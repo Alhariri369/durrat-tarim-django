@@ -16,6 +16,10 @@ class StaticViewSitemap(Sitemap):
 
     changefreq = "weekly"
 
+    def __init__(self):
+        super().__init__()
+        self._cached_lastmod = False
+
     def items(self):
         return [
             ("home", 1.0),
@@ -31,9 +35,12 @@ class StaticViewSitemap(Sitemap):
         return item[1]
 
     def lastmod(self, item):
-        # These pages are driven by store settings; fall back to no <lastmod>
-        # rather than inventing a date when no settings row exists yet.
-        return StoreSettings.objects.values_list("updated_at", flat=True).first()
+        # Cache across the 4 static items so one sitemap render runs 1 query instead of 4.
+        if self._cached_lastmod is False:
+            self._cached_lastmod = StoreSettings.objects.values_list(
+                "updated_at", flat=True
+            ).first()
+        return self._cached_lastmod
 
 
 class CategorySitemap(Sitemap):

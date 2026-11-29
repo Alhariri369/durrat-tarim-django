@@ -224,20 +224,20 @@ class SitemapAndRobotsTests(TestCase):
 
         index_resp = self.client.get("/sitemap.xml")
         self.assertEqual(index_resp.status_code, 200)
-        self.assertEqual(index_resp["Content-Type"], "application/xml")
-        self.assertEqual(
-            index_resp["X-Robots-Tag"], "noindex, noodp, noarchive"
-        )
+        self.assertEqual(index_resp["Content-Type"], "application/xml; charset=utf-8")
+        self.assertEqual(index_resp["X-Robots-Tag"], "noindex")
         body = index_resp.content.decode("utf-8")
         self.assertIn("<sitemapindex", body)
         self.assertIn("http://testserver/sitemap-static.xml", body)
-        self.assertIn("http://testserver/sitemap-categories.xml", body)
-        self.assertIn("http://testserver/sitemap-products.xml", body)
+        # Empty category/product sections are omitted from the index so Google
+        # Search Console never rejects an empty <urlset></urlset> child sitemap.
+        self.assertNotIn("http://testserver/sitemap-categories.xml", body)
+        self.assertNotIn("http://testserver/sitemap-products.xml", body)
 
         for section in ("static", "categories", "products"):
             resp = self.client.get(f"/sitemap-{section}.xml")
             self.assertEqual(resp.status_code, 200)
-            self.assertEqual(resp["Content-Type"], "application/xml")
+            self.assertEqual(resp["Content-Type"], "application/xml; charset=utf-8")
             self.assertIn("<urlset", resp.content.decode("utf-8"))
 
     def test_sitemap_unknown_section_and_invalid_page_return_404(self):
