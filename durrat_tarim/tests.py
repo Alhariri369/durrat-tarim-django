@@ -345,6 +345,24 @@ class SitemapAndRobotsTests(TestCase):
         self.assertIn("http://durrattarim.com/sitemap.xml", body)
         self.assertIn("http://durrattarim.com/products/types/llms-bridal/", body)
 
+    @override_settings(INDEXNOW_KEY="abc123def456")
+    def test_indexnow_key_txt_serves_configured_key_on_canonical_host_only(self):
+        ok_resp = self.client.get("/abc123def456.txt", HTTP_HOST="durrattarim.com")
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertEqual(ok_resp["Content-Type"], "text/plain; charset=utf-8")
+        self.assertEqual(ok_resp.content.decode("utf-8"), "abc123def456")
+
+        self.assertEqual(
+            self.client.get("/wrongkey.txt", HTTP_HOST="durrattarim.com").status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/abc123def456.txt", HTTP_HOST="durttrim.vercel.app"
+            ).status_code,
+            404,
+        )
+
 
 class _HeadSeoParser(HTMLParser):
     def __init__(self):

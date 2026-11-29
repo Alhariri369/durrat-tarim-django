@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.templatetags.static import static as static_url
 from django.urls import include, path, reverse
 from django.views.generic import RedirectView
@@ -145,6 +145,14 @@ def llms_txt(request):
     )
 
 
+def indexnow_key_txt(request, key: str):
+    """Serve /<INDEXNOW_KEY>.txt for Bing / IndexNow ownership verification."""
+    configured_key = getattr(settings, "INDEXNOW_KEY", "").strip()
+    if not configured_key or is_noindex_host(request) or key != configured_key:
+        raise Http404
+    return HttpResponse(configured_key, content_type="text/plain; charset=utf-8")
+
+
 urlpatterns = [
     path("", catalog_views.home, name="home"),
     path("health/", catalog_views.health, name="health"),
@@ -188,6 +196,7 @@ urlpatterns = [
     ),
     path("robots.txt", robots_txt, name="robots"),
     path("llms.txt", llms_txt, name="llms-txt"),
+    path("<slug:key>.txt", indexnow_key_txt, name="indexnow-key"),
     path(
         "favicon.ico",
         RedirectView.as_view(url=static_url("images/favicon.png"), permanent=True),

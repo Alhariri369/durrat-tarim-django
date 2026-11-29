@@ -32,6 +32,7 @@ GOOGLE_SITE_VERIFICATION = os.getenv(
     "GOOGLE_SITE_VERIFICATION",
     "Nw2fa1L4QIRwROBucFvq9n1e796Zsbk0XyTbAPx4nyw",
 )
+INDEXNOW_KEY = os.getenv("INDEXNOW_KEY", "").strip()
 
 INSTALLED_APPS = [
     "django.contrib.admin",
