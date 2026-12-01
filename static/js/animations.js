@@ -10,13 +10,27 @@
      Scroll Reveal (Intersection Observer)
      ============================================================ */
   function initScrollReveal() {
-    const items = document.querySelectorAll('.reveal');
+    const items = Array.from(document.querySelectorAll('.reveal'));
     if (!items.length) return;
 
     if (prefersReducedMotion.matches || !('IntersectionObserver' in window)) {
       items.forEach(el => el.classList.add('revealed'));
       return;
     }
+
+    const viewportLimit = window.innerHeight * 0.95;
+    const belowFold = [];
+    items.forEach(el => {
+      if (el.getBoundingClientRect().top <= viewportLimit) {
+        el.classList.add('revealed');
+      } else {
+        belowFold.push(el);
+      }
+    });
+
+    if (!belowFold.length) return;
+
+    document.documentElement.classList.add('js-reveal');
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -33,7 +47,7 @@
       }
     );
 
-    items.forEach(el => observer.observe(el));
+    belowFold.forEach(el => observer.observe(el));
   }
 
   /* ============================================================

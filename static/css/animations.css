@@ -82,12 +82,16 @@ html.dark .gradient-hero {
 }
 
 /* ---------- Restrained Scroll Reveal ---------- */
+/* Visible by default for SSR, crawlers, and fast LCP; only hidden for below-the-fold elements once JS opts in. */
 .reveal {
-    opacity: 0;
-    transform: translateY(14px);
     transition:
         opacity 0.45s var(--ease-out-expo),
         transform 0.45s var(--ease-out-expo);
+}
+
+html.js-reveal .reveal:not(.revealed) {
+    opacity: 0;
+    transform: translateY(14px);
 }
 
 .reveal.revealed {
@@ -136,6 +140,7 @@ html.dark .gradient-hero {
     }
 
     .reveal,
+    html.js-reveal .reveal:not(.revealed),
     .reveal.revealed {
         opacity: 1 !important;
         transform: none !important;

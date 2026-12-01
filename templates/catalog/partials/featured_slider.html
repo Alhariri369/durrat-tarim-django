@@ -6,6 +6,12 @@
         class="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8 lg:py-14"
         tabindex="0"
     >
+        <h1
+            class="mb-5 flex items-center gap-2.5 font-display text-lg font-bold leading-snug text-secondary sm:text-xl"
+        >
+            <span class="h-px w-7 shrink-0 bg-gold" aria-hidden="true"></span>
+            <span>درة تريم · قطع عرائسية وأقمشة وأزياء راقية في تريم ووادي حضرموت</span>
+        </h1>
         {% for item in featured %}
         <article
             data-slide
@@ -24,19 +30,11 @@
                     <span>{{ item.headline_ar|default:"درة تريم · قطع عرائسية وأقمشة في تريم وحضرموت" }}</span>
                 </p>
 
-                {% if forloop.first %}
-                <h1
-                    class="font-display text-3xl font-bold leading-tight text-secondary sm:text-4xl lg:text-5xl"
-                >
-                    {{ item.product.name_ar }}
-                </h1>
-                {% else %}
                 <h2
                     class="font-display text-3xl font-bold leading-tight text-secondary sm:text-4xl lg:text-5xl"
                 >
                     {{ item.product.name_ar }}
                 </h2>
-                {% endif %}
 
                 {% if item.subtitle_ar %}
                 <p

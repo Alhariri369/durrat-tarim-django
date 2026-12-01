@@ -675,6 +675,35 @@ class SeoMetadataAndSchemaTests(TestCase):
         self.assertIn("images/hero-showcase.webp", empty_home_html)
         self.assertIn("images/product-placeholder.svg", empty_home_html)
 
+    def test_templates_have_no_utf8_bom_and_head_tags_stay_in_head(self):
+        templates_dir = Path(settings.BASE_DIR) / "templates"
+        bom_files = [
+            str(p.relative_to(settings.BASE_DIR))
+            for p in templates_dir.rglob("*.html")
+            if p.read_bytes().startswith(b"\xef\xbb\xbf")
+        ]
+        self.assertEqual(bom_files, [], f"UTF-8 BOM found in templates: {bom_files}")
+
+        home_html = self.client.get("/", HTTP_HOST="durrattarim.com").content.decode(
+            "utf-8"
+        )
+        self.assertNotIn("\ufeff", home_html)
+        head_match = re.search(r"<head>(.*?)</head>", home_html, re.DOTALL | re.IGNORECASE)
+        self.assertIsNotNone(head_match)
+        head_html = head_match.group(1)
+        self.assertIn('<meta charset="UTF-8"', head_html)
+        self.assertIn('<link rel="canonical"', head_html)
+        self.assertIn('<meta name="robots"', head_html)
+
+    def test_featured_hero_preserves_stable_store_h1(self):
+        home_html = self.client.get("/", HTTP_HOST="durrattarim.com").content.decode(
+            "utf-8"
+        )
+        h1_matches = re.findall(r"<h1\b[^>]*>(.*?)</h1>", home_html, re.DOTALL | re.IGNORECASE)
+        self.assertEqual(len(h1_matches), 1)
+        self.assertIn("درة تريم", h1_matches[0])
+        self.assertIn("تريم ووادي حضرموت", h1_matches[0])
+
 
 class ContainerAndCacheConfigTests(SimpleTestCase):
     def test_build_caches_switches_between_locmem_and_redis(self):
