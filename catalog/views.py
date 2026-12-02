@@ -253,10 +253,10 @@ def home(request):
             "categories": categories,
             "featured": featured,
             "faqs": HOME_FAQS,
-            "page_title": "درة تريم | قطع عرائسية وأقمشة وأزياء راقية في تريم وحضرموت",
+            "page_title": "درة تريم | قطع عرائسية وأقمشة فاخرة وتصاميم راقية",
             "meta_description": (
-                "درة تريم: قطع عرائسية وأقمشة فاخرة وأزياء راقية في تريم وسيئون "
-                "ووادي حضرموت واليمن بأسعار بالريال السعودي واليمني وطلب مباشر عبر واتساب."
+                "درة تريم: قطع عرائسية وأقمشة فاخرة وتصاميم راقية لكِ في كل مناسباتك "
+                "مع طلب واستشارة مباشرة عبر واتساب."
             ),
             "hero": (
                 "catalog/partials/featured_slider.html"
@@ -284,10 +284,7 @@ def all_products(request):
             "empty_message": "لا توجد منتجات متاحة حالياً.",
             "search_heading": "جميع المنتجات",
             "page_title": f"جميع المنتجات{page_suffix} | درة تريم",
-            "meta_description": (
-                "تصفحي جميع القطع العرائسية والأقمشة والأزياء الراقية المتوفرة في درة تريم "
-                "بوادي حضرموت واليمن مع الأسعار بالريال السعودي واليمني."
-            ),
+            "meta_description": "تصفحي جميع القطع والأزياء المتوفرة في درة تريم",
             "breadcrumbs": [
                 ("الرئيسية", "/"),
                 ("جميع المنتجات", reverse("product-list")),
@@ -326,10 +323,7 @@ def search_products(request):
             if raw_query
             else "البحث في المنتجات | درة تريم"
         ),
-        "meta_description": (
-            "ابحثي في منتجات درة تريم من القطع العرائسية والأقمشة والأزياء الراقية "
-            "وتصفحي الأسعار بالريال السعودي واليمني."
-        ),
+        "meta_description": "ابحثي في تشكيلات درة تريم",
         "robots_content": "noindex,follow",
         "breadcrumbs": [
             ("الرئيسية", "/"),
@@ -352,11 +346,8 @@ def get_all_types(request):
         "types.html",
         {
             "categories": categories,
-            "page_title": "التصنيفات | درة تريم",
-            "meta_description": (
-                "تصفحي تصنيفات القطع العرائسية والأقمشة والأزياء الراقية في درة تريم "
-                "بتريم وسيئون ووادي حضرموت واليمن."
-            ),
+            "page_title": "درة تريم | التصنيفات",
+            "meta_description": "تصفحي تصنيفات القطع والأزياء الراقية في درة تريم.",
             "breadcrumbs": [
                 ("الرئيسية", "/"),
                 ("التصنيفات", reverse("product-types")),
@@ -392,7 +383,7 @@ def get_type_products(request, type_name):
         pagination_query = ""
         meta_description = (
             f"تصفحي الأقسام الفرعية في {category.name_ar} من درة تريم: "
-            "قطع عرائسية وأقمشة وأزياء راقية في تريم ووادي حضرموت واليمن."
+            "قطع وأقمشة وأزياء راقية."
         )
     else:
         subcategories = []
@@ -404,8 +395,8 @@ def get_type_products(request, type_name):
         )
         products = page_obj.object_list
         meta_description = (
-            f"تصفحي تشكيلة {category.name_ar} من درة تريم في تريم وسيئون ووادي حضرموت "
-            "والأسعار بالريال السعودي واليمني."
+            f"تصفحي تشكيلة {category.name_ar} المختارة من درة تريم "
+            "مع استشارة وطلب مباشر عبر واتساب."
         )
 
     page_suffix = (
