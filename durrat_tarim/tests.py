@@ -704,6 +704,19 @@ class SeoMetadataAndSchemaTests(TestCase):
         self.assertIn("درة تريم", h1_matches[0])
         self.assertIn("تريم ووادي حضرموت", h1_matches[0])
 
+    def test_gtm_renders_only_on_production_host(self):
+        prod_html = self.client.get("/", HTTP_HOST="durrattarim.com").content.decode(
+            "utf-8"
+        )
+        self.assertIn("GTM-577KC74J", prod_html)
+        self.assertIn("https://www.googletagmanager.com/ns.html?id=GTM-577KC74J", prod_html)
+
+        for non_prod_host in ("dev.durrattarim.com", "preview-123.vercel.app"):
+            other_html = self.client.get("/", HTTP_HOST=non_prod_host).content.decode(
+                "utf-8"
+            )
+            self.assertNotIn("GTM-577KC74J", other_html)
+
 
 class ContainerAndCacheConfigTests(SimpleTestCase):
     def test_build_caches_switches_between_locmem_and_redis(self):
