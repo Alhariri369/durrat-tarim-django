@@ -3,7 +3,7 @@ from urllib.parse import urlencode
 from allauth.account.models import EmailAddress
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import BooleanField, Count, Exists, OuterRef, Q, Value
+from django.db.models import BooleanField, Count, Exists, OuterRef, Prefetch, Q, Value
 from django.db.models.expressions import RawSQL
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .models import Category, Favorite, FeaturedProduct, Product
+from .models import Category, Favorite, FeaturedProduct, Product, ProductImage
 from .utils import normalize_arabic
 from .whatsapp import (
     MAX_FAVORITES_PER_MESSAGE,
@@ -175,6 +175,13 @@ def _safe_return_url(request, fallback="home"):
     return reverse(fallback)
 
 
+def _wants_json(request) -> bool:
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("Accept", "")
+    )
+
+
 def _verified_user_redirect(request):
     """Gate for account features (favorites): redirects anonymous users to
     login and unverified users to email verification, remembering where they
@@ -186,14 +193,35 @@ def _verified_user_redirect(request):
     )
     if not request.user.is_authenticated:
         request.session["favorite_return_url"] = return_url
-        return redirect(f"{reverse('account_login')}?{urlencode({'next': return_url})}")
+        login_url = f"{reverse('account_login')}?{urlencode({'next': return_url})}"
+        if _wants_json(request):
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "reason": "unauthenticated",
+                    "redirect_url": login_url,
+                },
+                status=401,
+            )
+        return redirect(login_url)
     if not EmailAddress.objects.filter(user=request.user, verified=True).exists():
         request.session["favorite_return_url"] = return_url
-        messages.error(request, "يرجى توثيق بريدك الإلكتروني لاستخدام المفضلة.")
-        return redirect(
+        verify_url = (
             f"{reverse('account_email_verification_sent')}?"
             f"{urlencode({'next': return_url})}"
         )
+        if _wants_json(request):
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "reason": "unverified",
+                    "message": "يرجى توثيق بريدك الإلكتروني لاستخدام المفضلة.",
+                    "redirect_url": verify_url,
+                },
+                status=403,
+            )
+        messages.error(request, "يرجى توثيق بريدك الإلكتروني لاستخدام المفضلة.")
+        return redirect(verify_url)
     return None
 
 
@@ -216,17 +244,25 @@ def home(request):
     ).order_by("display_order", "name_ar")
     featured = list(
         FeaturedProduct.objects.filter(
+            Q(
+                slide_type=FeaturedProduct.SlideType.PRODUCT,
+                product__is_active=True,
+                product__category_id__in=active_ids,
+            )
+            | Q(
+                slide_type=FeaturedProduct.SlideType.BANNER,
+                banner_image__gt="",
+            ),
             is_active=True,
-            product__is_active=True,
-            product__category_id__in=active_ids,
+            is_hidden=False,
         )
         .select_related("product", "product__category")
         .order_by("display_order", "id")
     )
     favorite_ids = set()
     favorite_counts = {}
-    if featured:
-        product_ids = [item.product_id for item in featured]
+    product_ids = [item.product_id for item in featured if item.product_id]
+    if product_ids:
         favorite_counts = dict(
             Favorite.objects.filter(product_id__in=product_ids)
             .values_list("product_id")
@@ -239,8 +275,9 @@ def home(request):
                 ).values_list("product_id", flat=True)
             )
     for index, item in enumerate(featured):
-        item.product.is_favorite = item.product_id in favorite_ids
-        item.product.favorite_count = favorite_counts.get(item.product_id, 0)
+        if item.product_id:
+            item.product.is_favorite = item.product_id in favorite_ids
+            item.product.favorite_count = favorite_counts.get(item.product_id, 0)
         item.hidden = "" if index == 0 else "hidden"
         item.aria_hidden = "false" if index == 0 else "true"
         item.aria_current = "true" if index == 0 else "false"
@@ -422,7 +459,15 @@ def get_type_products(request, type_name):
 
 
 def product_details(request, pk):
-    product = get_object_or_404(_public_products(request.user), pk=pk)
+    product = get_object_or_404(
+        _public_products(request.user).prefetch_related(
+            Prefetch(
+                "images",
+                queryset=ProductImage.objects.order_by("display_order", "id"),
+            )
+        ),
+        pk=pk,
+    )
     breadcrumbs = (
         [
             ("الرئيسية", "/"),
@@ -434,6 +479,38 @@ def product_details(request, pk):
         ]
         + [(product.name_ar, reverse("product-detail", args=[product.pk]))]
     )
+    gallery_images = []
+    if product.image:
+        main_alt = (
+            f"{product.name_ar} - {product.category.name_ar} | درة تريم"
+            if product.category_id
+            else f"{product.name_ar} | درة تريم"
+        )
+        gallery_images.append(
+            {
+                "url": product.image.url,
+                "alt": main_alt,
+                "is_main": True,
+            }
+        )
+    for idx, extra_img in enumerate(product.images.all(), start=2):
+        if extra_img.image:
+            gallery_images.append(
+                {
+                    "url": extra_img.image.url,
+                    "alt": extra_img.alt_text
+                    or f"{product.name_ar} - صورة {idx} | درة تريم",
+                    "is_main": False,
+                }
+            )
+
+    related_products = list(
+        _public_products(request.user)
+        .filter(category_id=product.category_id)
+        .exclude(pk=product.pk)
+        .order_by("-created_at", "-id")[:4]
+    )
+
     fallback_desc = (
         f"{product.name_ar} من درة تريم. اطلبي عبر واتساب مع التوصيل في تريم وسيئون "
         "ووادي حضرموت وكافة مناطق اليمن."
@@ -443,6 +520,8 @@ def product_details(request, pk):
         "product_details.html",
         {
             "product": product,
+            "gallery_images": gallery_images,
+            "related_products": related_products,
             "page_title": f"{product.name_ar} | درة تريم",
             "meta_description": (product.description_ar or fallback_desc)[:160],
             # Product-specific Open Graph data for social share previews.
@@ -470,6 +549,25 @@ def add_favorite(request, pk):
     auth_redirect = _verified_user_redirect(request)
     if auth_redirect:
         return auth_redirect
+    if _wants_json(request):
+        product = _public_products().filter(pk=pk).first()
+        if product is None:
+            return JsonResponse({"ok": False, "reason": "not_found"}, status=404)
+        _, created = Favorite.objects.get_or_create(user=request.user, product=product)
+        return JsonResponse(
+            {
+                "ok": True,
+                "is_favorite": True,
+                "product_id": product.pk,
+                "favorite_count": product.favorites.count(),
+                "next_action": reverse("favorite-remove", args=[product.pk]),
+                "message": (
+                    "تمت إضافة المنتج إلى المفضلة."
+                    if created
+                    else "المنتج موجود في المفضلة بالفعل."
+                ),
+            }
+        )
     product = get_object_or_404(_public_products(), pk=pk)
     _, created = Favorite.objects.get_or_create(user=request.user, product=product)
     if created:
@@ -485,6 +583,21 @@ def remove_favorite(request, pk):
     if auth_redirect:
         return auth_redirect
     deleted, _ = Favorite.objects.filter(user=request.user, product_id=pk).delete()
+    if _wants_json(request):
+        return JsonResponse(
+            {
+                "ok": True,
+                "is_favorite": False,
+                "product_id": pk,
+                "favorite_count": Favorite.objects.filter(product_id=pk).count(),
+                "next_action": reverse("favorite-add", args=[pk]),
+                "message": (
+                    "تمت إزالة المنتج من المفضلة."
+                    if deleted
+                    else "المنتج غير موجود في المفضلة."
+                ),
+            }
+        )
     if deleted:
         messages.success(request, "تمت إزالة المنتج من المفضلة.")
     else:

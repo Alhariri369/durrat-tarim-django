@@ -5,7 +5,7 @@ import requests
 from django import forms
 from django.contrib import admin, messages
 from django.core.files.uploadedfile import UploadedFile
-from django.db.models import Case, Count, IntegerField, Value, When
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.http import HttpResponseRedirect
 from django.templatetags.static import static
 from django.urls import reverse
@@ -23,6 +23,7 @@ from .models import (
     Favorite,
     FeaturedProduct,
     Product,
+    ProductImage,
     StoreSettings,
 )
 
@@ -60,8 +61,31 @@ class ProductAdminForm(_ValidatedImageAdminFormMixin, forms.ModelForm):
         fields = "__all__"
 
 
+class ProductImageAdminForm(_ValidatedImageAdminFormMixin, forms.ModelForm):
+    class Meta:
+        model = ProductImage
+        fields = ("image", "alt_text", "display_order")
+
+
+class FeaturedProductAdminForm(forms.ModelForm):
+    class Meta:
+        model = FeaturedProduct
+        fields = "__all__"
+        widgets = {
+            "slide_type": forms.RadioSelect,
+        }
+
+    def clean_banner_image(self):
+        image = self.cleaned_data.get("banner_image")
+        if isinstance(image, UploadedFile):
+            _validate_image(image)
+        return image
+
+
 class _SafeImageUploadAdminMixin:
     """Validate images on add/change and handle storage upload failures cleanly."""
+
+    image_field_name = "image"
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
         try:
@@ -82,15 +106,16 @@ class _SafeImageUploadAdminMixin:
             return HttpResponseRedirect(request.get_full_path())
 
     def save_model(self, request, obj, form, change):
-        new_image = form.cleaned_data.get("image")
+        field_name = self.image_field_name
+        new_image = form.cleaned_data.get(field_name)
         has_new_upload = isinstance(new_image, UploadedFile)
         old_image_name = None
 
-        if change and obj.pk and "image" in form.changed_data:
+        if change and obj.pk and field_name in form.changed_data:
             old_image_name = (
                 type(obj)
                 .objects.filter(pk=obj.pk)
-                .values_list("image", flat=True)
+                .values_list(field_name, flat=True)
                 .first()
             )
 
@@ -114,26 +139,37 @@ class _SafeImageUploadAdminMixin:
             )
             raise ImageUploadError(IMAGE_UPLOAD_ERROR_MESSAGE) from exc
 
-        if change and old_image_name and old_image_name != obj.image.name:
-            _cleanup_old_image(old_image_name, obj.image.name, type(obj))
+        current_field = getattr(obj, field_name, None)
+        current_name = current_field.name if current_field else None
+        if change and old_image_name and old_image_name != current_name:
+            _cleanup_old_image(
+                old_image_name, current_name, type(obj), field_name=field_name
+            )
 
     def delete_model(self, request, obj):
-        image_name = obj.image.name if obj.image else ""
+        field_name = self.image_field_name
+        image_field = getattr(obj, field_name, None)
+        image_name = image_field.name if image_field else ""
         model_class = type(obj)
         super().delete_model(request, obj)
         if image_name:
-            _cleanup_old_image(image_name, None, model_class)
+            _cleanup_old_image(
+                image_name, None, model_class, field_name=field_name
+            )
 
     def delete_queryset(self, request, queryset):
-        image_names = [
-            obj.image.name
-            for obj in queryset
-            if getattr(obj, "image", None) and obj.image.name
-        ]
+        field_name = self.image_field_name
+        image_names = []
+        for obj in queryset:
+            image_field = getattr(obj, field_name, None)
+            if image_field and image_field.name:
+                image_names.append(image_field.name)
         model_class = queryset.model
         super().delete_queryset(request, queryset)
         for image_name in set(image_names):
-            _cleanup_old_image(image_name, None, model_class)
+            _cleanup_old_image(
+                image_name, None, model_class, field_name=field_name
+            )
 
 
 def _image_preview(obj, field_name="image", width=80):
@@ -641,9 +677,25 @@ class CategoryAdmin(_SafeImageUploadAdminMixin, _ImagePreviewAdminMixin, admin.M
 # ---------------------------------------------------------------------------
 
 
+class ProductImageInline(admin.TabularInline):
+    model = ProductImage
+    form = ProductImageAdminForm
+    extra = 1
+    can_delete = True
+    readonly_fields = ("image_preview",)
+    fields = ("image_preview", "image", "alt_text", "display_order")
+    verbose_name = "صورة إضافية"
+    verbose_name_plural = "الصور الإضافية للمنتج"
+
+    @admin.display(description="معاينة الصورة")
+    def image_preview(self, obj):
+        return _image_preview(obj, width=96)
+
+
 @admin.register(Product)
 class ProductAdmin(_SafeImageUploadAdminMixin, _ImagePreviewAdminMixin, admin.ModelAdmin):
     form = ProductAdminForm
+    inlines = (ProductImageInline,)
     list_display = (
         "image_preview",
         "name_ar",
@@ -716,6 +768,80 @@ class ProductAdmin(_SafeImageUploadAdminMixin, _ImagePreviewAdminMixin, admin.Mo
             return "-"
         return f"📁 {obj.category.full_path}"
 
+    def save_formset(self, request, form, formset, change):
+        if formset.model is not ProductImage:
+            return super().save_formset(request, form, formset, change)
+
+        old_names_by_pk = {}
+        deleted_names = []
+        for inline_form in formset.forms:
+            if not getattr(inline_form, "cleaned_data", None):
+                continue
+            cleaned = inline_form.cleaned_data
+            inst = inline_form.instance
+            if cleaned.get("DELETE") and inst.pk:
+                old_name = (
+                    ProductImage.objects.filter(pk=inst.pk)
+                    .values_list("image", flat=True)
+                    .first()
+                )
+                if old_name:
+                    deleted_names.append(old_name)
+                continue
+
+            new_image = cleaned.get("image")
+            if isinstance(new_image, UploadedFile):
+                try:
+                    _require_durable_storage()
+                except RuntimeError as exc:
+                    logger.exception("Durable storage check failed for ProductImage")
+                    raise ImageUploadError(IMAGE_UPLOAD_ERROR_MESSAGE) from exc
+                _validate_image(new_image)
+                if inst.pk and "image" in inline_form.changed_data:
+                    old_name = (
+                        ProductImage.objects.filter(pk=inst.pk)
+                        .values_list("image", flat=True)
+                        .first()
+                    )
+                    if old_name:
+                        old_names_by_pk[inst.pk] = old_name
+
+        try:
+            super().save_formset(request, form, formset, change)
+        except (requests.RequestException, OSError, RuntimeError) as exc:
+            logger.exception("Image upload failed while saving ProductImage inline")
+            raise ImageUploadError(IMAGE_UPLOAD_ERROR_MESSAGE) from exc
+
+        for pk, old_name in old_names_by_pk.items():
+            current_name = (
+                ProductImage.objects.filter(pk=pk)
+                .values_list("image", flat=True)
+                .first()
+            )
+            if old_name != current_name:
+                _cleanup_old_image(old_name, current_name, ProductImage)
+
+        for old_name in set(deleted_names):
+            _cleanup_old_image(old_name, None, ProductImage)
+
+    def delete_model(self, request, obj):
+        child_images = list(
+            obj.images.exclude(image="").values_list("image", flat=True)
+        )
+        super().delete_model(request, obj)
+        for image_name in set(child_images):
+            _cleanup_old_image(image_name, None, ProductImage)
+
+    def delete_queryset(self, request, queryset):
+        child_images = list(
+            ProductImage.objects.filter(product__in=queryset)
+            .exclude(image="")
+            .values_list("image", flat=True)
+        )
+        super().delete_queryset(request, queryset)
+        for image_name in set(child_images):
+            _cleanup_old_image(image_name, None, ProductImage)
+
 
 @admin.register(Favorite)
 class FavoriteAdmin(admin.ModelAdmin):
@@ -731,17 +857,50 @@ class FavoriteAdmin(admin.ModelAdmin):
 # ---------------------------------------------------------------------------
 
 
+class FeaturedVisibilityFilter(admin.SimpleListFilter):
+    title = "حالة الإخفاء"
+    parameter_name = "visibility"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("visible", "الظاهرة فقط"),
+            ("hidden", "المخفية فقط"),
+        )
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        if value == "visible":
+            return queryset.filter(is_active=True, is_hidden=False)
+        if value == "hidden":
+            return queryset.filter(Q(is_hidden=True) | Q(is_active=False))
+        return queryset
+
+
 @admin.register(FeaturedProduct)
-class FeaturedProductAdmin(admin.ModelAdmin):
+class FeaturedProductAdmin(_SafeImageUploadAdminMixin, admin.ModelAdmin):
+    image_field_name = "banner_image"
+    form = FeaturedProductAdminForm
     list_display = (
-        "_product_image",
-        "_product_name",
+        "_slide_image",
+        "_slide_title",
+        "_slide_type_badge",
+        "_visibility_badge",
+        "is_hidden",
+        "show_headline",
+        "show_subtitle",
         "display_order",
         "is_active",
         "updated_at",
     )
-    list_editable = ("display_order", "is_active")
-    list_filter = ("is_active",)
+    list_display_links = ("_slide_image", "_slide_title")
+    list_editable = (
+        "is_hidden",
+        "show_headline",
+        "show_subtitle",
+        "display_order",
+        "is_active",
+    )
+    list_filter = (FeaturedVisibilityFilter, "slide_type", "is_hidden", "is_active")
     list_select_related = ("product",)
     autocomplete_fields = ("product",)
     search_fields = (
@@ -749,24 +908,48 @@ class FeaturedProductAdmin(admin.ModelAdmin):
         "product__name_en",
         "headline_ar",
         "headline_en",
+        "link_url",
     )
-    readonly_fields = ("_product_preview", "created_at", "updated_at")
+    readonly_fields = (
+        "_product_preview",
+        "_banner_preview",
+        "created_at",
+        "updated_at",
+    )
     fieldsets = (
         (
+            "نوع العرض",
+            {"fields": ("slide_type",)},
+        ),
+        (
             "المنتج",
-            {"fields": ("product", "_product_preview")},
+            {
+                "fields": ("product", "_product_preview"),
+                "classes": ("featured-section-product",),
+            },
         ),
         (
-            "النص الترويجي (عربي)",
-            {"fields": ("headline_ar", "subtitle_ar")},
+            "صورة البانر والرابط",
+            {
+                "fields": ("banner_image", "_banner_preview", "link_url"),
+                "classes": ("featured-section-banner",),
+            },
         ),
         (
-            "النص الترويجي (إنجليزي)",
-            {"fields": ("headline_en", "subtitle_en")},
+            "النص الترويجي وإعدادات الظهور",
+            {
+                "fields": (
+                    ("show_headline", "show_subtitle"),
+                    "headline_ar",
+                    "subtitle_ar",
+                    "headline_en",
+                    "subtitle_en",
+                )
+            },
         ),
         (
-            "الإعدادات",
-            {"fields": ("display_order", "is_active")},
+            "الإعدادات والظهور",
+            {"fields": ("display_order", "is_hidden", "is_active")},
         ),
         (
             "التواريخ",
@@ -774,19 +957,63 @@ class FeaturedProductAdmin(admin.ModelAdmin):
         ),
     )
 
-    @admin.display(description="المنتج")
-    def _product_name(self, obj):
-        return obj.product.name_ar
+    class Media:
+        js = ("admin/js/featured_slide_toggle.js",)
+
+    @admin.display(description="العنوان / المنتج")
+    def _slide_title(self, obj):
+        if obj.product_id:
+            return obj.product.name_ar
+        return obj.headline_ar or "بانر مخصص"
 
     @admin.display(description="الصورة")
-    def _product_image(self, obj):
-        return _image_preview(obj.product, width=50)
+    def _slide_image(self, obj):
+        if obj.product_id:
+            return _image_preview(obj.product, width=50)
+        return _image_preview(obj, field_name="banner_image", width=50)
+
+    @admin.display(description="نوع العرض", ordering="slide_type")
+    def _slide_type_badge(self, obj):
+        if obj.slide_type == FeaturedProduct.SlideType.BANNER:
+            label = "بانر برابط" if obj.link_url else "بانر ثابت"
+            bg, fg = "#fef3c7", "#92400e"
+        else:
+            label, bg, fg = "منتج", "#ede9fe", "#5b21b6"
+        return format_html(
+            '<span style="display:inline-block;padding:2px 8px;border-radius:999px;'
+            'font-size:11px;font-weight:600;background:{};color:{};white-space:nowrap;">'
+            "{}</span>",
+            bg,
+            fg,
+            label,
+        )
+
+    @admin.display(description="الحالة")
+    def _visibility_badge(self, obj):
+        if obj.is_visible_on_storefront:
+            label, bg, fg = "ظاهر", "#d1fae5", "#065f46"
+        else:
+            label, bg, fg = "مخفي", "#fee2e2", "#991b1b"
+        return format_html(
+            '<span style="display:inline-block;padding:2px 8px;border-radius:999px;'
+            'font-size:11px;font-weight:600;background:{};color:{};white-space:nowrap;">'
+            "{}</span>",
+            bg,
+            fg,
+            label,
+        )
 
     @admin.display(description="معاينة المنتج")
     def _product_preview(self, obj):
-        if not obj or not obj.pk:
+        if not obj or not obj.pk or not obj.product_id:
             return "-"
         return _image_preview(obj.product, width=200)
+
+    @admin.display(description="معاينة البانر")
+    def _banner_preview(self, obj):
+        if not obj or not obj.pk or not obj.banner_image:
+            return "-"
+        return _image_preview(obj, field_name="banner_image", width=260)
 
 
 # ---------------------------------------------------------------------------

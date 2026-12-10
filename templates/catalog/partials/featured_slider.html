@@ -1,5 +1,5 @@
 {% load static catalog_tags %}
-<section class="relative overflow-hidden" aria-label="المنتجات المميزة">
+<section class="relative overflow-hidden" aria-label="العناصر المميزة">
     <div
         data-featured-slider
         data-autoplay="6500"
@@ -13,8 +13,80 @@
             <span>درة تريم · قطع عرائسية وأقمشة وأزياء راقية في تريم ووادي حضرموت</span>
         </h1>
         {% for item in featured %}
+        {% if item.slide_type == "banner" %}
         <article
             data-slide
+            data-slide-type="banner"
+            {{ item.hidden }}
+            aria-roledescription="شريحة"
+            aria-label="{{ forloop.counter }} من {{ featured|length }}"
+            aria-hidden="{{ item.aria_hidden }}"
+            class="overflow-hidden rounded-2xl border border-secondary/10 bg-surface/92 shadow-xs backdrop-blur-xs"
+        >
+            {% if item.link_url %}
+            <a
+                href="{{ item.link_url }}"
+                {% if item.is_external_link %}target="_blank" rel="noopener noreferrer"{% endif %}
+                class="group relative block aspect-16/9 w-full overflow-hidden bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary md:aspect-21/9"
+            >
+            {% else %}
+            <div class="relative block aspect-16/9 w-full overflow-hidden bg-background md:aspect-21/9">
+            {% endif %}
+                {% if item.banner_image %}
+                <img
+                    src="{{ item.banner_image.url }}?tr=w-1600,f-webp,q-85"
+                    alt="{% if item.show_headline and item.headline_ar %}{{ item.headline_ar }}{% else %}عرض مميز من درة تريم{% endif %}"
+                    width="1600"
+                    height="760"
+                    {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
+                    onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                    class="h-full w-full object-cover {% if item.link_url %}transition-transform duration-500 group-hover:scale-[1.02]{% endif %}"
+                />
+                {% else %}
+                <img
+                    src="{% static 'images/product-placeholder.svg' %}"
+                    alt="{% if item.show_headline and item.headline_ar %}{{ item.headline_ar }}{% else %}عرض مميز من درة تريم{% endif %}"
+                    width="1600"
+                    height="760"
+                    {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
+                    class="h-full w-full object-cover"
+                />
+                {% endif %}
+
+                {% if item.show_headline and item.headline_ar or item.show_subtitle and item.subtitle_ar %}
+                <div
+                    class="absolute inset-x-0 bottom-0 bg-linear-to-t from-secondary/85 via-secondary/45 to-transparent p-5 text-start text-surface sm:p-8 lg:p-10"
+                >
+                    <div class="max-w-2xl">
+                        {% if item.show_headline and item.headline_ar %}
+                        <h2 class="font-display text-2xl font-bold leading-tight text-surface sm:text-3xl lg:text-4xl">
+                            {{ item.headline_ar }}
+                        </h2>
+                        {% endif %}
+                        {% if item.show_subtitle and item.subtitle_ar %}
+                        <p class="mt-2 text-sm leading-relaxed text-surface/85 sm:text-base">
+                            {{ item.subtitle_ar }}
+                        </p>
+                        {% endif %}
+                        {% if item.link_url %}
+                        <span class="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-gold-soft sm:text-sm">
+                            <span>استكشفي المزيد</span>
+                            <span aria-hidden="true">←</span>
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            {% if item.link_url %}
+            </a>
+            {% else %}
+            </div>
+            {% endif %}
+        </article>
+        {% else %}
+        <article
+            data-slide
+            data-slide-type="product"
             {{ item.hidden }}
             aria-roledescription="شريحة"
             aria-label="{{ forloop.counter }} من {{ featured|length }}"
@@ -23,12 +95,14 @@
         >
             <!-- Editorial Copy -->
             <div class="order-2 min-w-0 md:order-1 md:col-span-7">
+                {% if item.show_headline %}
                 <p
                     class="mb-3 flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary"
                 >
                     <span class="h-px w-7 bg-gold" aria-hidden="true"></span>
                     <span>{{ item.headline_ar|default:"درة تريم · قطع عرائسية وأقمشة في تريم وحضرموت" }}</span>
                 </p>
+                {% endif %}
 
                 <h2
                     class="font-display text-3xl font-bold leading-tight text-secondary sm:text-4xl lg:text-5xl"
@@ -36,7 +110,7 @@
                     {{ item.product.name_ar }}
                 </h2>
 
-                {% if item.subtitle_ar %}
+                {% if item.show_subtitle and item.subtitle_ar %}
                 <p
                     class="mt-4 max-w-xl text-base leading-relaxed text-secondary/75 sm:text-lg"
                 >
@@ -119,6 +193,7 @@
                 </div>
             </div>
         </article>
+        {% endif %}
         {% endfor %}
 
         {% if featured|length > 1 %}
@@ -128,7 +203,7 @@
                 <button
                     type="button"
                     data-slide-previous
-                    aria-label="المنتج المميز السابق"
+                    aria-label="الشريحة السابقة"
                     class="flex h-11 w-11 items-center justify-center rounded-xl border border-secondary/15 bg-surface text-secondary transition-colors hover:border-primary/35 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 >
                     <svg
@@ -150,7 +225,7 @@
                 <button
                     type="button"
                     data-slide-next
-                    aria-label="المنتج المميز التالي"
+                    aria-label="الشريحة التالية"
                     class="flex h-11 w-11 items-center justify-center rounded-xl border border-secondary/15 bg-surface text-secondary transition-colors hover:border-primary/35 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 >
                     <svg
@@ -175,13 +250,13 @@
             <div
                 class="flex items-center gap-0.5"
                 role="tablist"
-                aria-label="اختيار المنتج المميز"
+                aria-label="اختيار الشريحة المميزة"
             >
                 {% for item in featured %}
                 <button
                     type="button"
                     data-slide-dot
-                    aria-label="اعرض المنتج {{ forloop.counter }}"
+                    aria-label="اعرض الشريحة {{ forloop.counter }}"
                     aria-current="{{ item.aria_current }}"
                     class="group flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >

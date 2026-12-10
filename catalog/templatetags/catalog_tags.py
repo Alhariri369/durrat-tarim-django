@@ -42,6 +42,10 @@ def product_json_ld(context, product):
     image_url = (
         _absolute_uri(request, product.image.url) if product.image else fallback_image
     )
+    images = [image_url]
+    for extra_img in product.images.all():
+        if extra_img.image:
+            images.append(_absolute_uri(request, extra_img.image.url))
     data = {
         "@context": "https://schema.org",
         "@type": "Product",
@@ -50,7 +54,7 @@ def product_json_ld(context, product):
         "description": (product.description_ar or product.name_ar)[:5000],
         "sku": product.slug,
         "url": url,
-        "image": [image_url],
+        "image": images,
         "brand": {"@type": "Brand", "name": "درة تريم"},
         "offers": {
             "@type": "Offer",

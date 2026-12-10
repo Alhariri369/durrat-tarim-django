@@ -21,7 +21,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db.transaction import Atomic
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 
 from .models import User
 from .redirects import get_post_login_url
@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 # Limit failed login attempts per (email, IP) before locking out (see login view).
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_ATTEMPT_TIMEOUT = 300
+RESEND_VERIFICATION_COOLDOWN = 60
 
 
 def _authenticate_user(email: str, password: str, request=None) -> User | None:
@@ -133,6 +134,7 @@ def register(request):
         context["error"] = "Unable to send the verification email. Please try again."
         return render(request, "register.html", context, status=503)
 
+    request.session["pending_verification_email"] = email
     messages.info(request, "تم إنشاء حسابك. يرجى التحقق من بريدك الإلكتروني للمتابعة.")
     return redirect("account_email_verification_sent")
 
@@ -195,6 +197,7 @@ def login(request):
     # The site requires a verified email before logging in (this also applies
     # to account features like favorites). Remember where they wanted to go.
     if not EmailAddress.objects.filter(user=user, verified=True).exists():
+        request.session["pending_verification_email"] = user.email
         next_url = request.POST.get("next", "")
         if next_url:
             request.session["favorite_return_url"] = next_url
@@ -205,6 +208,59 @@ def login(request):
 
     django_login(request, user)
     return redirect(get_post_login_url(request, user))
+
+
+@require_POST
+def resend_verification(request):
+    email = (
+        request.POST.get("email")
+        or request.session.get("pending_verification_email")
+        or ""
+    ).strip()
+    if not email:
+        messages.error(
+            request, "يرجى إدخال بريدك الإلكتروني لإعادة إرسال رابط التفعيل."
+        )
+        return redirect("account_email_verification_sent")
+
+    try:
+        validate_email(email)
+    except ValidationError:
+        messages.error(request, "يرجى إدخال بريد إلكتروني صحيح.")
+        return redirect("account_email_verification_sent")
+
+    client_ip = request.META.get("REMOTE_ADDR", "")
+    cache_key = f"resend_verify_{email.lower()}_{client_ip}"
+    if cache.get(cache_key):
+        messages.info(
+            request,
+            "تم إرسال رابط التفعيل مؤخراً. يرجى الانتظار دقيقة قبل المحاولة مجدداً.",
+        )
+        return redirect("account_email_verification_sent")
+
+    email_address = (
+        EmailAddress.objects.filter(email__iexact=email, verified=False)
+        .select_related("user")
+        .first()
+    )
+    if email_address and email_address.user.is_active:
+        try:
+            email_address.send_confirmation(request, signup=False)
+        except Exception:
+            logger.exception("Unable to resend verification email")
+            messages.error(
+                request,
+                "تعذر إرسال رسالة التفعيل حالياً. يرجى المحاولة لاحقاً.",
+            )
+            return redirect("account_email_verification_sent")
+
+    cache.set(cache_key, True, timeout=RESEND_VERIFICATION_COOLDOWN)
+    request.session["pending_verification_email"] = email
+    messages.success(
+        request,
+        "إذا كان البريد الإلكتروني مسجلاً وغير مفعّل، فقد أرسلنا رابط تفعيل جديداً إلى بريدك.",
+    )
+    return redirect("account_email_verification_sent")
 
 
 @require_http_methods(["GET", "POST"])

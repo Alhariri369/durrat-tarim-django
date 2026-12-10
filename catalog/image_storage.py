@@ -159,7 +159,9 @@ def handle_image_replacement(instance, new_file, field_name="image") -> str | No
         setattr(instance, field_name, new_path)
         instance.save(update_fields=[field_name, "updated_at"])
 
-    _cleanup_old_image(old_name, new_path, type(instance))
+    _cleanup_old_image(
+        old_name, new_path, type(instance), field_name=field_name
+    )
     return new_path
 
 
@@ -170,17 +172,23 @@ def handle_image_deletion(instance, field_name="image") -> None:
         return
 
     _cleanup_old_image(
-        image_field.name, None, type(instance), exclude_pk=instance.pk
+        image_field.name,
+        None,
+        type(instance),
+        exclude_pk=instance.pk,
+        field_name=field_name,
     )
 
 
-def _cleanup_old_image(old_name, new_name, model_class, exclude_pk=None):
+def _cleanup_old_image(
+    old_name, new_name, model_class, exclude_pk=None, field_name="image"
+):
     """Delete old_name only if no other row references it and it differs from new_name."""
     if not old_name or old_name == new_name:
         return
 
     # Check if any other row of this model references the same file.
-    qs = model_class.objects.filter(image=old_name)
+    qs = model_class.objects.filter(**{field_name: old_name})
     if exclude_pk is not None:
         qs = qs.exclude(pk=exclude_pk)
     if not qs.exists():

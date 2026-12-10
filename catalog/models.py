@@ -3,7 +3,7 @@ import uuid
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, URLValidator
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
@@ -305,6 +305,36 @@ class Product(models.Model):
         return self.name_ar
 
 
+class ProductImage(models.Model):
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="images",
+        verbose_name="المنتج",
+    )
+    image = models.ImageField("صورة إضافية", upload_to=_unique_filename)
+    alt_text = models.CharField(
+        "وصف الصورة (اختياري)", max_length=250, blank=True, default=""
+    )
+    display_order = models.PositiveIntegerField("ترتيب العرض", default=0)
+    created_at = models.DateTimeField("تاريخ الإضافة", default=timezone.now)
+
+    class Meta:
+        db_table = "product_images"
+        ordering = ["display_order", "id"]
+        verbose_name = "صورة إضافية"
+        verbose_name_plural = "الصور الإضافية"
+        indexes = [
+            models.Index(
+                fields=["product", "display_order", "id"],
+                name="product_images_order_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"صورة: {self.product.name_ar} (#{self.display_order})"
+
+
 class Favorite(models.Model):
     user = models.ForeignKey(
         "accounts.User",
@@ -336,13 +366,50 @@ class Favorite(models.Model):
 
 
 class FeaturedProduct(models.Model):
+    class SlideType(models.TextChoices):
+        PRODUCT = "product", "منتج من المتجر"
+        BANNER = "banner", "صورة مخصصة (إعلان / بانر)"
+
+    slide_type = models.CharField(
+        "نوع العرض",
+        max_length=20,
+        choices=SlideType.choices,
+        default=SlideType.PRODUCT,
+        db_index=True,
+    )
     product = models.OneToOneField(
         Product,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         verbose_name="المنتج",
+    )
+    banner_image = models.ImageField(
+        "صورة البانر المخصصة",
+        upload_to=_unique_filename,
+        blank=True,
+        null=True,
+    )
+    link_url = models.CharField(
+        "رابط التوجيه عند النقر (اختياري)",
+        max_length=500,
+        blank=True,
+        default="",
+        help_text=(
+            "اتركه فارغاً لتكون الصورة ثابتة بدون رابط. "
+            "يقبل رابطاً داخلياً مثل /products/ أو رابطاً كاملاً مثل https://..."
+        ),
     )
     display_order = models.IntegerField("ترتيب العرض", default=0)
     is_active = models.BooleanField("نشط", default=True)
+    is_hidden = models.BooleanField(
+        "مخفي",
+        default=False,
+        db_index=True,
+        help_text="إخفاء العنصر من الصفحة الرئيسية مؤقتاً بدون حذفه.",
+    )
+    show_headline = models.BooleanField("إظهار العنوان الترويجي", default=True)
+    show_subtitle = models.BooleanField("إظهار العنوان الفرعي", default=True)
     headline_ar = models.CharField(
         "العنوان الترويجي (عربي)", max_length=300, blank=True, default=""
     )
@@ -361,15 +428,69 @@ class FeaturedProduct(models.Model):
     class Meta:
         db_table = "featured_products"
         ordering = ["display_order", "id"]
-        verbose_name = "منتج مميز"
-        verbose_name_plural = "المنتجات المميزة"
+        verbose_name = "عنصر مميز"
+        verbose_name_plural = "العناصر المميزة"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(slide_type="product", product__isnull=False)
+                    | models.Q(slide_type="banner", product__isnull=True)
+                ),
+                name="featured_slide_type_product_consistency",
+            ),
+        ]
+
+    @property
+    def is_external_link(self):
+        return bool(self.link_url) and self.link_url.startswith(
+            ("http://", "https://")
+        )
+
+    @property
+    def is_visible_on_storefront(self):
+        return bool(self.is_active and not self.is_hidden)
+
+    def clean(self):
+        super().clean()
+        self.link_url = (self.link_url or "").strip()
+
+        if self.slide_type == self.SlideType.PRODUCT:
+            if self.product_id is None:
+                raise ValidationError({"product": "يرجى اختيار منتج من المتجر."})
+            self.link_url = ""
+        elif self.slide_type == self.SlideType.BANNER:
+            if not self.banner_image:
+                raise ValidationError(
+                    {"banner_image": "يرجى رفع صورة للبانر المخصص."}
+                )
+            self.product = None
+            if self.link_url:
+                if self.link_url.startswith("/"):
+                    if self.link_url.startswith("//") or any(
+                        ch.isspace() or ord(ch) < 32 for ch in self.link_url
+                    ):
+                        raise ValidationError(
+                            {"link_url": "أدخل رابطاً صحيحاً يبدأ بـ / أو https://"}
+                        )
+                else:
+                    validator = URLValidator(schemes=["http", "https"])
+                    try:
+                        validator(self.link_url)
+                    except ValidationError as exc:
+                        raise ValidationError(
+                            {"link_url": "أدخل رابطاً صحيحاً يبدأ بـ / أو https://"}
+                        ) from exc
 
     def save(self, *args, **kwargs):
+        self.clean()
         self.updated_at = timezone.now()
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"مميز: {self.product.name_ar}"
+        if self.product_id:
+            return f"مميز: {self.product.name_ar}"
+        label = self.headline_ar or f"#{self.pk or 'جديد'}"
+        return f"بانر: {label}"
 
 
 class StoreSettings(models.Model):

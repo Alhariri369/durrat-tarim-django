@@ -549,6 +549,10 @@ class CategoryAndProductAdminTests(_LocalMediaTestCase):
                         "description_en": "",
                         "image": _fake_image(f"{slug}.jpg"),
                         "is_active": "on",
+                        "images-TOTAL_FORMS": "0",
+                        "images-INITIAL_FORMS": "0",
+                        "images-MIN_NUM_FORMS": "0",
+                        "images-MAX_NUM_FORMS": "1000",
                         "_save": "Save",
                     },
                 )
@@ -570,6 +574,10 @@ class CategoryAndProductAdminTests(_LocalMediaTestCase):
                 "description_en": "",
                 "image": _fake_image("accepted-leaf.jpg"),
                 "is_active": "on",
+                "images-TOTAL_FORMS": "0",
+                "images-INITIAL_FORMS": "0",
+                "images-MIN_NUM_FORMS": "0",
+                "images-MAX_NUM_FORMS": "1000",
                 "_save": "Save",
             },
         )

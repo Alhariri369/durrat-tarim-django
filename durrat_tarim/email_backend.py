@@ -1,10 +1,29 @@
 import json
+import logging
 import urllib.error
 import urllib.request
+from email.utils import parseaddr
 
 from django.conf import settings
 from django.core.mail.backends.base import BaseEmailBackend
 from django.core.mail.message import sanitize_address
+
+logger = logging.getLogger(__name__)
+
+
+def _format_resend_address(addr: str, encoding: str) -> str:
+    """Format an email address for Resend's JSON API.
+
+    Preserves clean UTF-8 display names (e.g. Arabic store names) instead of
+    RFC-2047 encoding them, while delegating ASCII addresses to Django's
+    `sanitize_address` for identical validation and formatting.
+    """
+    display_name, email_addr = parseaddr(addr)
+    if display_name and not display_name.isascii() and email_addr:
+        clean_name = display_name.replace("\r", "").replace("\n", "").strip()
+        clean_email = sanitize_address(email_addr, encoding)
+        return f"{clean_name} <{clean_email}>"
+    return sanitize_address(addr, encoding)
 
 
 class ResendEmailBackend(BaseEmailBackend):
@@ -35,11 +54,17 @@ class ResendEmailBackend(BaseEmailBackend):
                     raise
         return sent
 
+    def _sanitize_error_body(self, body: str) -> str:
+        snippet = (body or "")[:500]
+        if self.api_key:
+            snippet = snippet.replace(self.api_key, "[REDACTED]")
+        return snippet
+
     def _send(self, message):
         payload = {
-            "from": sanitize_address(message.from_email, message.encoding),
+            "from": _format_resend_address(message.from_email, message.encoding),
             "to": [
-                sanitize_address(addr, message.encoding)
+                _format_resend_address(addr, message.encoding)
                 for addr in message.recipients()
             ],
             "subject": message.subject,
@@ -56,7 +81,7 @@ class ResendEmailBackend(BaseEmailBackend):
                     payload["html"] = alt_content
                     break
 
-        data = json.dumps(payload).encode("utf-8")
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(
             self.API_URL,
             data=data,
@@ -71,7 +96,9 @@ class ResendEmailBackend(BaseEmailBackend):
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 resp.read()
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode(errors="replace")
+            body = self._sanitize_error_body(exc.read().decode(errors="replace"))
+            logger.error("Resend HTTP %s: %s", exc.code, body)
             raise RuntimeError(f"Resend HTTP {exc.code}: {body}") from exc
         except OSError as exc:
+            logger.error("Resend network error: %s", exc)
             raise RuntimeError(f"Resend network error: {exc}") from exc

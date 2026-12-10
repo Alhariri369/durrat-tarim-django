@@ -208,6 +208,7 @@
 
     // 2. Prevent double-submit on POST forms while preserving button width & label
     document.querySelectorAll('form[method="post"], form[method="POST"]').forEach(form => {
+      if (form.hasAttribute('data-favorite-form')) return;
       form.addEventListener('submit', (event) => {
         if (form.dataset.submitting === 'true') {
           event.preventDefault();
@@ -240,6 +241,183 @@
     });
   }
 
+  /* ============================================================
+     Async Favorite Toggle (Optimistic UI + Heart Animation)
+     ============================================================ */
+  function initFavoriteForms() {
+    const forms = document.querySelectorAll('form[data-favorite-form]');
+    if (!forms.length) return;
+
+    const inFlight = new Set();
+
+    const ICON_ACTIVE = ['border-rose-300', 'bg-rose-50/95', 'text-rose-600', 'hover:bg-rose-100'];
+    const ICON_IDLE = [
+      'border-secondary/12',
+      'bg-surface/92',
+      'text-secondary/70',
+      'hover:border-rose-300',
+      'hover:bg-rose-50',
+      'hover:text-rose-600',
+    ];
+    const FULL_ACTIVE = ['border-rose-300', 'bg-rose-50', 'text-rose-700', 'hover:bg-rose-100'];
+    const FULL_IDLE = [
+      'border-secondary/15',
+      'bg-surface',
+      'text-secondary/80',
+      'hover:border-rose-300',
+      'hover:bg-rose-50',
+      'hover:text-rose-700',
+    ];
+
+    function showTransientToast(message, isError = false) {
+      let container = document.querySelector('[data-dynamic-toast-stack]');
+      if (!container) {
+        container = document.createElement('div');
+        container.setAttribute('data-dynamic-toast-stack', '');
+        container.setAttribute('aria-live', 'polite');
+        container.className =
+          'pointer-events-none fixed top-22 left-1/2 z-60 w-[92%] max-w-lg -translate-x-1/2 space-y-2';
+        document.body.appendChild(container);
+      }
+      const toast = document.createElement('div');
+      toast.setAttribute('role', 'alert');
+      toast.className = isError
+        ? 'toast-animate pointer-events-auto rounded-xl border border-secondary/10 border-s-4 border-s-red-600 bg-surface p-4 text-sm font-bold text-red-700 shadow-lg'
+        : 'toast-animate pointer-events-auto rounded-xl border border-secondary/10 border-s-4 border-s-emerald-600 bg-surface p-4 text-sm font-bold text-emerald-800 shadow-lg';
+      toast.textContent = message;
+      container.appendChild(toast);
+      window.setTimeout(() => toast.remove(), 4500);
+    }
+
+    function triggerAnimation(btn, icon, isFav) {
+      if (prefersReducedMotion.matches) return;
+      if (icon) {
+        icon.classList.remove('fav-pop');
+        void icon.offsetWidth;
+        icon.classList.add('fav-pop');
+        icon.addEventListener('animationend', () => icon.classList.remove('fav-pop'), { once: true });
+      }
+      if (btn && isFav) {
+        btn.classList.remove('fav-burst');
+        void btn.offsetWidth;
+        btn.classList.add('fav-burst');
+        window.setTimeout(() => btn.classList.remove('fav-burst'), 450);
+      }
+    }
+
+    function applyFavoriteState(form, isFav, animate = false) {
+      const btn = form.querySelector('button[type="submit"]');
+      const icon = form.querySelector('[data-fav-icon]');
+      const label = form.querySelector('[data-fav-label]');
+      const variant = form.dataset.variant === 'icon' ? 'icon' : 'full';
+      const productName = form.dataset.productName || '';
+
+      form.dataset.isFavorite = String(isFav);
+      form.action = isFav ? form.dataset.removeUrl : form.dataset.addUrl;
+
+      if (btn) {
+        btn.setAttribute('aria-pressed', String(isFav));
+        if (variant === 'icon') {
+          btn.setAttribute(
+            'aria-label',
+            isFav ? `إزالة ${productName} من المفضلة` : `إضافة ${productName} إلى المفضلة`
+          );
+          btn.classList.remove(...(isFav ? ICON_IDLE : ICON_ACTIVE));
+          btn.classList.add(...(isFav ? ICON_ACTIVE : ICON_IDLE));
+        } else {
+          btn.classList.remove(...(isFav ? FULL_IDLE : FULL_ACTIVE));
+          btn.classList.add(...(isFav ? FULL_ACTIVE : FULL_IDLE));
+        }
+      }
+
+      if (icon) {
+        icon.setAttribute('fill', isFav ? 'currentColor' : 'none');
+        icon.setAttribute('stroke', isFav ? 'none' : 'currentColor');
+        if (variant === 'full') {
+          icon.classList.toggle('text-rose-600', isFav);
+        }
+      }
+
+      if (label) {
+        label.textContent = isFav ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة';
+      }
+
+      if (animate) {
+        triggerAnimation(btn, icon, isFav);
+      }
+    }
+
+    function syncProductForms(productId, isFav, animate = false) {
+      document
+        .querySelectorAll(`form[data-favorite-form][data-product-id="${productId}"]`)
+        .forEach(matchingForm => applyFavoriteState(matchingForm, isFav, animate));
+    }
+
+    document.addEventListener('submit', async (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-favorite-form')) {
+        return;
+      }
+
+      event.preventDefault();
+      const productId = form.dataset.productId;
+      if (!productId || inFlight.has(productId)) return;
+
+      const prevFav = form.dataset.isFavorite === 'true';
+      const nextFav = !prevFav;
+      const targetUrl = form.action;
+      const formData = new FormData(form);
+
+      inFlight.add(productId);
+      syncProductForms(productId, nextFav, true);
+
+      try {
+        const response = await fetch(targetUrl, {
+          method: 'POST',
+          body: formData,
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            Accept: 'application/json',
+          },
+          credentials: 'same-origin',
+        });
+
+        let payload = null;
+        try {
+          payload = await response.json();
+        } catch {
+          payload = null;
+        }
+
+        if (response.status === 401 || response.status === 403) {
+          syncProductForms(productId, prevFav, false);
+          if (payload && payload.redirect_url) {
+            window.location.assign(payload.redirect_url);
+            return;
+          }
+          showTransientToast(
+            (payload && payload.message) || 'يرجى تسجيل الدخول لاستخدام المفضلة.',
+            true
+          );
+          return;
+        }
+
+        if (!response.ok || !payload || payload.ok !== true) {
+          syncProductForms(productId, prevFav, false);
+          showTransientToast('تعذر تحديث المفضلة، يرجى المحاولة مرة أخرى.', true);
+          return;
+        }
+
+        syncProductForms(productId, Boolean(payload.is_favorite), false);
+      } catch {
+        syncProductForms(productId, prevFav, false);
+        showTransientToast('تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.', true);
+      } finally {
+        inFlight.delete(productId);
+      }
+    });
+  }
+
   function init() {
     initScrollReveal();
     highlightActiveNav();
@@ -248,6 +426,7 @@
     initFAQ();
     initHeaderElevation();
     initFormEnhancements();
+    initFavoriteForms();
   }
 
   if (document.readyState === 'loading') {

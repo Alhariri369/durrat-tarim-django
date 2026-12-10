@@ -10,6 +10,11 @@ urlpatterns = [
     path("signup/", views.register, name="account_signup"),
     path("logout/", views.logout, name="account_logout"),
     path(
+        "resend-verification/",
+        views.resend_verification,
+        name="account_resend_verification",
+    ),
+    path(
         "register/",
         RedirectView.as_view(pattern_name="account_signup", permanent=False),
     ),

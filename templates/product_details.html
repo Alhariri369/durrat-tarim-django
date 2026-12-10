@@ -1,7 +1,10 @@
-{% extends "base.html" %} {% load static catalog_tags %} {% block content %}
+{% extends "base.html" %}
+{% load static catalog_tags %}
+{% block content %}
 {% product_json_ld product %}
 {% breadcrumb_json_ld breadcrumbs %}
-<article class="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-14 lg:px-8">
+
+<article class="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
     <!-- Breadcrumb Trail -->
     <nav aria-label="مسار التنقل" class="mb-6">
         <ol class="flex flex-wrap items-center gap-2 text-xs font-medium text-secondary/65">
@@ -22,79 +25,265 @@
         </ol>
     </nav>
 
-    <div class="grid gap-8 md:grid-cols-12 md:items-start lg:gap-12">
-        <!-- Sticky Portrait Product Image -->
-        <div class="md:col-span-6 md:sticky md:top-24">
-            <div
-                class="aspect-3/4 overflow-hidden rounded-2xl border border-secondary/10 bg-surface shadow-xs"
-            >
-                {% if product.image %}
-                <img
-                    src="{{ product.image.url }}?tr=w-1200,f-webp,q-85"
-                    alt="{{ product.name_ar }}{% if product.category %} - {{ product.category.name_ar }}{% endif %} | درة تريم"
-                    width="900"
-                    height="1200"
-                    fetchpriority="high"
-                    onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
-                    class="h-full w-full object-cover"
-                />
-                {% else %}
-                <img
-                    src="{% static 'images/product-placeholder.svg' %}"
-                    alt="{{ product.name_ar }}{% if product.category %} - {{ product.category.name_ar }}{% endif %} | درة تريم"
-                    width="900"
-                    height="1200"
-                    fetchpriority="high"
-                    class="h-full w-full object-cover"
-                />
+    <!-- Main Product Showcase Grid -->
+    <div class="grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-12">
+        <!-- Amazon-Style Product Gallery -->
+        <div
+            data-product-gallery
+            class="lg:col-span-7 lg:sticky lg:top-24"
+        >
+            <div class="flex flex-col-reverse gap-3 md:flex-row md:items-start">
+                {% if gallery_images|length > 1 %}
+                <!-- Thumbnail Rail (Vertical on Desktop, Horizontal on Mobile) -->
+                <div
+                    role="list"
+                    aria-label="صور المنتج"
+                    class="flex gap-2.5 overflow-x-auto pb-1 md:max-h-[640px] md:w-20 md:shrink-0 md:flex-col md:overflow-y-auto md:pb-0"
+                >
+                    {% for img in gallery_images %}
+                    <button
+                        type="button"
+                        data-gallery-thumb
+                        data-index="{{ forloop.counter0 }}"
+                        data-full-src="{{ img.url }}?tr=w-1200,f-webp,q-85"
+                        data-alt="{{ img.alt }}"
+                        aria-label="عرض الصورة {{ forloop.counter }}"
+                        aria-current="{% if forloop.first %}true{% else %}false{% endif %}"
+                        class="relative aspect-3/4 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-surface transition-[border-color,opacity] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:w-full {% if forloop.first %}border-primary opacity-100{% else %}border-secondary/12 opacity-75 hover:border-primary/50 hover:opacity-100{% endif %}"
+                    >
+                        <img
+                            src="{{ img.url }}?tr=w-160,h-213,fo-auto,f-webp,q-70"
+                            alt=""
+                            width="160"
+                            height="213"
+                            {% if forloop.first %}loading="eager"{% else %}loading="lazy" decoding="async"{% endif %}
+                            onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                            class="h-full w-full object-cover"
+                        />
+                    </button>
+                    {% endfor %}
+                </div>
                 {% endif %}
+
+                <!-- Main Image Stage -->
+                <div
+                    data-gallery-stage
+                    class="relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-secondary/10 bg-surface shadow-xs"
+                >
+                    <div class="relative aspect-3/4 w-full overflow-hidden bg-background">
+                        {% if gallery_images %}
+                        <img
+                            data-gallery-main
+                            src="{{ gallery_images.0.url }}?tr=w-1200,f-webp,q-85"
+                            alt="{{ gallery_images.0.alt }}"
+                            width="900"
+                            height="1200"
+                            fetchpriority="high"
+                            loading="eager"
+                            onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                            class="h-full w-full cursor-zoom-in object-cover transition-opacity duration-200"
+                        />
+                        {% else %}
+                        <img
+                            data-gallery-main
+                            src="{% static 'images/product-placeholder.svg' %}"
+                            alt="{{ product.name_ar }}{% if product.category %} - {{ product.category.name_ar }}{% endif %} | درة تريم"
+                            width="900"
+                            height="1200"
+                            fetchpriority="high"
+                            loading="eager"
+                            class="h-full w-full object-cover"
+                        />
+                        {% endif %}
+
+                        <!-- Progressive Preload Spinner -->
+                        <div
+                            data-gallery-loader
+                            hidden
+                            aria-hidden="true"
+                            class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface/55 backdrop-blur-[2px]"
+                        >
+                            <span class="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"></span>
+                        </div>
+
+                        {% if gallery_images|length > 1 %}
+                        <!-- Slide Counter Badge -->
+                        <span
+                            data-gallery-counter
+                            class="pointer-events-none absolute bottom-3 start-3 rounded-lg border border-secondary/10 bg-surface/90 px-2.5 py-1 text-xs font-bold text-secondary tabular-nums backdrop-blur-xs"
+                        >
+                            1 / {{ gallery_images|length }}
+                        </span>
+
+                        <!-- Prev / Next Navigation Buttons -->
+                        <button
+                            type="button"
+                            data-gallery-prev
+                            aria-label="الصورة السابقة"
+                            class="absolute start-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-secondary/12 bg-surface/92 text-secondary shadow-sm backdrop-blur-xs transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            data-gallery-next
+                            aria-label="الصورة التالية"
+                            class="absolute end-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-secondary/12 bg-surface/92 text-secondary shadow-sm backdrop-blur-xs transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                            </svg>
+                        </button>
+                        {% endif %}
+
+                        {% if gallery_images %}
+                        <!-- Lightbox Zoom Button -->
+                        <button
+                            type="button"
+                            data-gallery-zoom
+                            aria-label="تكبير الصورة"
+                            class="absolute end-3 bottom-3 flex h-11 w-11 items-center justify-center rounded-full border border-secondary/12 bg-surface/92 text-secondary shadow-sm backdrop-blur-xs transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15zM10.5 7.5v6m-3-3h6" />
+                            </svg>
+                        </button>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
+
+            {% if gallery_images %}
+            <!-- Accessible Fullscreen Lightbox Modal -->
+            <div
+                data-gallery-lightbox
+                hidden
+                role="dialog"
+                aria-modal="true"
+                aria-label="معاينة الصورة بحجم كامل"
+                class="fixed inset-0 z-70 flex items-center justify-center bg-secondary/90 p-4 backdrop-blur-xs"
+            >
+                <button
+                    type="button"
+                    data-lightbox-close
+                    aria-label="إغلاق المعاينة"
+                    class="absolute top-4 end-4 flex h-11 w-11 items-center justify-center rounded-full border border-surface/20 bg-secondary/70 text-surface transition-colors hover:bg-surface hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+
+                {% if gallery_images|length > 1 %}
+                <button
+                    type="button"
+                    data-lightbox-prev
+                    aria-label="الصورة السابقة"
+                    class="absolute start-4 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-surface/20 bg-secondary/70 text-surface transition-colors hover:bg-surface hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    data-lightbox-next
+                    aria-label="الصورة التالية"
+                    class="absolute end-4 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-surface/20 bg-secondary/70 text-surface transition-colors hover:bg-surface hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-surface"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                    </svg>
+                </button>
+                {% endif %}
+
+                <div class="relative flex max-h-[90vh] max-w-4xl flex-col items-center">
+                    <img
+                        data-lightbox-img
+                        src="{{ gallery_images.0.url }}?tr=w-1200,f-webp,q-85"
+                        alt="{{ gallery_images.0.alt }}"
+                        width="900"
+                        height="1200"
+                        onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                        class="max-h-[82vh] w-auto rounded-xl object-contain shadow-lg"
+                    />
+                    {% if gallery_images|length > 1 %}
+                    <p
+                        data-lightbox-counter
+                        class="mt-3 rounded-lg bg-secondary/70 px-3 py-1 text-xs font-bold text-surface tabular-nums"
+                    >
+                        1 / {{ gallery_images|length }}
+                    </p>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
         </div>
 
-        <!-- Editorial Garment Sheet -->
-        <div class="min-w-0 md:col-span-6">
-            {% if product.category %}
-            <a
-                href="{% url 'product-type' product.category.slug %}"
-                class="mb-3 inline-flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary transition-colors hover:text-secondary focus-visible:outline-none focus-visible:underline"
-            >
-                <span class="h-px w-6 bg-gold" aria-hidden="true"></span>
-                <span>{{ product.category.name_ar }}</span>
-            </a>
-            {% endif %}
+        <!-- Product Info & Conversion Sheet -->
+        <div class="min-w-0 lg:col-span-5">
+            <!-- Category Eyebrow & Share Button -->
+            <div class="mb-3 flex items-center justify-between gap-3">
+                {% if product.category %}
+                <a
+                    href="{% url 'product-type' product.category.slug %}"
+                    class="inline-flex min-w-0 items-center gap-2.5 text-xs font-bold tracking-wide text-primary transition-colors hover:text-secondary focus-visible:outline-none focus-visible:underline"
+                >
+                    <span class="h-px w-6 shrink-0 bg-gold" aria-hidden="true"></span>
+                    <span class="truncate">{{ product.category.name_ar }}</span>
+                </a>
+                {% endif %}
 
-            <h1
-                class="font-display text-3xl font-bold leading-tight text-secondary sm:text-4xl lg:text-5xl"
-            >
+                <button
+                    type="button"
+                    data-share-product
+                    data-share-title="{{ product.name_ar }} | درة تريم"
+                    data-share-url="{{ request.build_absolute_uri }}"
+                    class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-secondary/12 bg-surface px-3 py-1.5 text-xs font-bold text-secondary/75 transition-colors hover:border-primary/35 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.85" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                    </svg>
+                    <span data-share-label>مشاركة</span>
+                </button>
+            </div>
+
+            <!-- Title -->
+            <h1 class="font-display text-3xl font-bold leading-tight text-secondary sm:text-4xl">
                 {{ product.name_ar }}
             </h1>
+            {% if product.name_en %}
+            <p class="mt-1.5 text-sm font-medium text-secondary/60" dir="ltr">
+                {{ product.name_en }}
+            </p>
+            {% endif %}
 
-            <!-- Dual-Currency Price Block -->
-            <div class="my-6 border-y border-secondary/10 py-5 tabular-nums">
-                <p class="text-3xl font-extrabold text-primary sm:text-4xl">
-                    {{ product.price_sar|format_sar }}
-                </p>
+            <!-- Dual-Currency Price Panel -->
+            <div class="my-6 rounded-2xl border border-secondary/10 bg-surface p-5 tabular-nums">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                    <p class="text-3xl font-extrabold text-primary sm:text-4xl">
+                        {{ product.price_sar|format_sar }}
+                    </p>
+                    <span class="text-xs font-bold text-emerald-700">
+                        متوفرة للاستفسار
+                    </span>
+                </div>
                 <p class="mt-1 text-sm font-medium text-secondary/65 sm:text-base">
                     حوالي {{ product.price_sar|format_yer }}
                 </p>
-            </div>
-
-            <!-- Description -->
-            <div class="mb-8">
-                <h2 class="mb-2.5 text-xs font-bold tracking-wide text-secondary/65">
-                    تفاصيل القطعة
-                </h2>
-                <p
-                    class="whitespace-pre-line text-base leading-relaxed text-secondary/80"
-                >{{ product.description_ar|default:"لا يوجد وصف متاح لهذا المنتج حالياً. تواصلي معنا عبر واتساب لمعرفة المقاسات والتفاصيل." }}</p>
+                <p class="mt-3 border-t border-secondary/8 pt-3 text-xs text-secondary/65">
+                    تأكيد المقاسات والألوان وتفاصيل التوصيل مباشرة عبر محادثة واتساب مع فريق درة تريم.
+                </p>
             </div>
 
             <!-- Primary Actions -->
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-3">
                 <a
                     href="{% url 'product-whatsapp' product.pk %}"
                     rel="nofollow"
-                    class="inline-flex min-h-12 items-center justify-center gap-2.5 rounded-xl bg-whatsapp px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-whatsapp/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp focus-visible:ring-offset-2"
+                    class="inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-whatsapp px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-whatsapp/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp focus-visible:ring-offset-2 sm:text-base"
                 >
                     <svg
                         xmlns="http://www.w3.org/2000/svg"
@@ -107,16 +296,156 @@
                             d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"
                         />
                     </svg>
-                    <span>استفسار عبر واتساب</span>
+                    <span>استفسار وطلب عبر واتساب</span>
                 </a>
                 {% include "catalog/partials/favorite_control.html" with product=product %}
             </div>
 
-            <!-- Concierge Reassurance -->
-            <div class="mt-6 rounded-xl border border-secondary/10 bg-surface p-4 text-xs leading-relaxed text-secondary/70">
-                تتم معالجة الطلبات وتأكيد المقاسات وتفاصيل التوصيل عبر محادثة واتساب مباشرة مع فريق درة تريم.
+            <!-- Trust Highlights Bar -->
+            <div class="my-6 grid grid-cols-3 divide-x divide-secondary/10 rounded-xl border border-secondary/10 bg-surface text-center">
+                <div class="px-2 py-3.5">
+                    <p class="text-xs font-bold text-secondary">خامات مختارة</p>
+                    <p class="mt-0.5 text-[11px] text-secondary/60">جودة عالية</p>
+                </div>
+                <div class="px-2 py-3.5">
+                    <p class="text-xs font-bold text-secondary">استبدال ميسّر</p>
+                    <p class="mt-0.5 text-[11px] text-secondary/60">خلال 3 أيام</p>
+                </div>
+                <div class="px-2 py-3.5">
+                    <p class="text-xs font-bold text-secondary">توصيل سريع</p>
+                    <p class="mt-0.5 text-[11px] text-secondary/60">حضرموت واليمن</p>
+                </div>
+            </div>
+
+            <!-- Structured Details & Policies Accordions -->
+            <div class="divide-y divide-secondary/10 overflow-hidden rounded-2xl border border-secondary/10 bg-surface">
+                <!-- Product Details (Open by Default) -->
+                <div>
+                    <button
+                        type="button"
+                        data-detail-accordion
+                        aria-expanded="true"
+                        aria-controls="panel-product-details"
+                        class="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-4 text-start text-sm font-bold text-secondary transition-colors hover:bg-background/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                    >
+                        <span>تفاصيل القطعة</span>
+                        <svg data-accordion-icon xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 rotate-180 text-primary transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    <div id="panel-product-details" class="px-5 pb-5">
+                        <p class="whitespace-pre-line text-sm leading-relaxed text-secondary/80 sm:text-base">{{ product.description_ar|default:"لا يوجد وصف متاح لهذا المنتج حالياً. تواصلي معنا عبر واتساب لمعرفة المقاسات والتفاصيل." }}</p>
+                        <dl class="mt-4 space-y-2 border-t border-secondary/8 pt-3 text-xs text-secondary/70">
+                            {% if product.category %}
+                            <div class="flex items-center justify-between gap-3">
+                                <dt class="font-bold text-secondary/85">التصنيف</dt>
+                                <dd>{{ product.category.full_path }}</dd>
+                            </div>
+                            {% endif %}
+                            <div class="flex items-center justify-between gap-3">
+                                <dt class="font-bold text-secondary/85">رمز القطعة</dt>
+                                <dd dir="ltr" class="font-mono text-secondary/75">{{ product.slug }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+
+                <!-- Delivery -->
+                <div>
+                    <button
+                        type="button"
+                        data-detail-accordion
+                        aria-expanded="false"
+                        aria-controls="panel-delivery"
+                        class="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-4 text-start text-sm font-bold text-secondary transition-colors hover:bg-background/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                    >
+                        <span>التوصيل والشحن</span>
+                        <svg data-accordion-icon xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-primary transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    <div id="panel-delivery" hidden class="px-5 pb-5 text-sm leading-relaxed text-secondary/75">
+                        نوفر خدمة التوصيل داخل تريم وسيئون ومختلف مناطق وادي حضرموت، بالإضافة إلى الشحن لبقية محافظات اليمن بالتنسيق المباشر عبر واتساب، أو الاستلام من المعرض في سوق الفتح بتريم.
+                    </div>
+                </div>
+
+                <!-- Returns & Exchange -->
+                <div>
+                    <button
+                        type="button"
+                        data-detail-accordion
+                        aria-expanded="false"
+                        aria-controls="panel-returns"
+                        class="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-4 text-start text-sm font-bold text-secondary transition-colors hover:bg-background/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                    >
+                        <span>الاستبدال والإرجاع</span>
+                        <svg data-accordion-icon xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-primary transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    <div id="panel-returns" hidden class="px-5 pb-5 text-sm leading-relaxed text-secondary/75">
+                        يتاح الإرجاع خلال يوم واحد والاستبدال خلال 3 أيام من استلام القطعة بشرط بقائها بحالتها الأصلية.
+                    </div>
+                </div>
+
+                <!-- Payment Methods -->
+                <div>
+                    <button
+                        type="button"
+                        data-detail-accordion
+                        aria-expanded="false"
+                        aria-controls="panel-payment"
+                        class="flex min-h-12 w-full items-center justify-between gap-3 px-5 py-4 text-start text-sm font-bold text-secondary transition-colors hover:bg-background/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                    >
+                        <span>طرق الدفع</span>
+                        <svg data-accordion-icon xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-primary transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    <div id="panel-payment" hidden class="px-5 pb-5 text-sm leading-relaxed text-secondary/75">
+                        نقبل الدفع نقداً في المعرض، أو عبر التحويل البنكي وشركات الصرافة المعتمدة عند تأكيد الطلب عبر واتساب.
+                    </div>
+                </div>
             </div>
         </div>
     </div>
+
+    {% if related_products %}
+    <!-- Related Products -->
+    <section class="mt-14 border-t border-secondary/10 pt-12 md:mt-18 md:pt-14" aria-label="قطع مشابهة">
+        <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+            <div>
+                <p class="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary">
+                    <span class="h-px w-6 bg-gold" aria-hidden="true"></span>
+                    <span>قد يعجبكِ أيضاً</span>
+                </p>
+                <h2 class="font-display text-2xl font-bold text-secondary sm:text-3xl">
+                    قطع مشابهة من نفس التصنيف
+                </h2>
+            </div>
+            {% if product.category %}
+            <a
+                href="{% url 'product-type' product.category.slug %}"
+                class="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-primary transition-colors hover:text-secondary focus-visible:outline-none focus-visible:underline"
+            >
+                <span>عرض التصنيف كاملاً</span>
+                <span aria-hidden="true">←</span>
+            </a>
+            {% endif %}
+        </div>
+
+        <div class="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
+            {% for related in related_products %}
+            <div class="min-w-0">
+                {% include "catalog/partials/product_card.html" with product=related %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
 </article>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/product-gallery.js' %}" defer></script>
 {% endblock %}

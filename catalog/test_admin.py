@@ -15,7 +15,7 @@ from django.urls import reverse
 from PIL import Image
 
 from catalog.admin import IMAGE_UPLOAD_ERROR_MESSAGE
-from catalog.models import Category, FeaturedProduct, Product, StoreSettings
+from catalog.models import Category, FeaturedProduct, Product, ProductImage, StoreSettings
 from support.models import Ticket
 
 User = get_user_model()
@@ -109,6 +109,7 @@ class _AdminTestBase(TestCase):
             "description_ar": "وصف المنتج",
             "description_en": "Product description",
             "is_active": "on",
+            **_inline_management_data("images"),
         }
         data.update(overrides)
         return data
@@ -540,6 +541,108 @@ class ProductAdminTests(_AdminTestBase):
         self.assertFalse(default_storage.exists(img1))
         self.assertFalse(default_storage.exists(img2))
 
+    def test_product_inline_images_add_preview_replace_delete_and_cascade_cleanup(self):
+        prod = Product.objects.create(
+            name_ar="فستان متعددة الصور",
+            slug="multi-img-dress",
+            category=self.leaf_cat,
+            price_sar=Decimal("320.00"),
+            image=_make_image_file("main-dress.png"),
+        )
+        change_url = reverse("admin:catalog_product_change", args=[prod.pk])
+
+        # Add two secondary images via inline formset
+        data = self._product_post_data(
+            self.leaf_cat.pk,
+            name_ar=prod.name_ar,
+            slug=prod.slug,
+            price_sar="320.00",
+            **_inline_management_data("images", total=2, initial=0),
+            **{
+                "images-0-image": _make_image_file("extra1.png", color=(200, 100, 50)),
+                "images-0-alt_text": "زاوية أمامية",
+                "images-0-display_order": "1",
+                "images-1-image": _make_image_file("extra2.png", color=(50, 100, 200)),
+                "images-1-alt_text": "تفاصيل التطريز",
+                "images-1-display_order": "2",
+            },
+        )
+        resp = self.client.post(change_url, data)
+        self.assertEqual(resp.status_code, 302)
+        extras = list(prod.images.order_by("display_order", "id"))
+        self.assertEqual(len(extras), 2)
+        img0_name, img1_name = extras[0].image.name, extras[1].image.name
+        self.assertTrue(default_storage.exists(img0_name))
+        self.assertTrue(default_storage.exists(img1_name))
+
+        # Change page renders thumbnail previews for both saved secondary images
+        get_resp = self.client.get(change_url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, extras[0].image.url)
+        self.assertContains(get_resp, extras[1].image.url)
+
+        # Replace first inline image and delete second inline image
+        edit_data = self._product_post_data(
+            self.leaf_cat.pk,
+            name_ar=prod.name_ar,
+            slug=prod.slug,
+            price_sar="320.00",
+            **_inline_management_data("images", total=2, initial=2),
+            **{
+                "images-0-id": str(extras[0].pk),
+                "images-0-product": str(prod.pk),
+                "images-0-image": _make_image_file("extra1-new.png", color=(10, 200, 10)),
+                "images-0-alt_text": "زاوية محدثة",
+                "images-0-display_order": "1",
+                "images-1-id": str(extras[1].pk),
+                "images-1-product": str(prod.pk),
+                "images-1-alt_text": "تفاصيل التطريز",
+                "images-1-display_order": "2",
+                "images-1-DELETE": "on",
+            },
+        )
+        edit_resp = self.client.post(change_url, edit_data)
+        self.assertEqual(edit_resp.status_code, 302)
+        self.assertEqual(prod.images.count(), 1)
+        remaining = prod.images.first()
+        self.assertNotEqual(remaining.image.name, img0_name)
+        self.assertTrue(default_storage.exists(remaining.image.name))
+        self.assertFalse(default_storage.exists(img0_name))
+        self.assertFalse(default_storage.exists(img1_name))
+
+        # Deleting the parent product cleans up remaining child image too
+        remaining_name = remaining.image.name
+        del_resp = self.client.post(
+            reverse("admin:catalog_product_delete", args=[prod.pk]), {"post": "yes"}
+        )
+        self.assertEqual(del_resp.status_code, 302)
+        self.assertFalse(ProductImage.objects.filter(pk=remaining.pk).exists())
+        self.assertFalse(default_storage.exists(remaining_name))
+
+    def test_product_inline_rejects_invalid_secondary_image(self):
+        prod = Product.objects.create(
+            name_ar="منتج بصورة فرعية صغيرة",
+            slug="bad-inline-prod",
+            category=self.leaf_cat,
+            price_sar=Decimal("100.00"),
+            image=_make_image_file("main-ok.png"),
+        )
+        change_url = reverse("admin:catalog_product_change", args=[prod.pk])
+        data = self._product_post_data(
+            self.leaf_cat.pk,
+            name_ar=prod.name_ar,
+            slug=prod.slug,
+            price_sar="100.00",
+            **_inline_management_data("images", total=1, initial=0),
+            **{
+                "images-0-image": _make_image_file("tiny-sub.png", size=(40, 40)),
+                "images-0-display_order": "0",
+            },
+        )
+        resp = self.client.post(change_url, data)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(prod.images.count(), 0)
+
 
 class StorageFailureInjectionAdminTests(_AdminTestBase):
     """Verify Admin never returns HTTP 500 when storage upload fails."""
@@ -799,11 +902,14 @@ class FeaturedProductAdminTests(_AdminTestBase):
         resp = self.client.post(
             add_url,
             {
+                "slide_type": FeaturedProduct.SlideType.PRODUCT,
                 "product": str(self.product.pk),
                 "headline_ar": "عرض خاص",
                 "subtitle_ar": "لفترة محدودة",
                 "headline_en": "Special Offer",
                 "subtitle_en": "Limited time",
+                "show_headline": "on",
+                "show_subtitle": "on",
                 "display_order": "1",
                 "is_active": "on",
             },
@@ -811,11 +917,15 @@ class FeaturedProductAdminTests(_AdminTestBase):
         self.assertEqual(resp.status_code, 302)
         featured = FeaturedProduct.objects.get(product=self.product)
         self.assertEqual(featured.headline_ar, "عرض خاص")
+        self.assertTrue(featured.show_headline)
+        self.assertTrue(featured.show_subtitle)
+        self.assertFalse(featured.is_hidden)
 
         # Duplicate OneToOne product should be rejected with HTTP 200 form error.
         dup_resp = self.client.post(
             add_url,
             {
+                "slide_type": FeaturedProduct.SlideType.PRODUCT,
                 "product": str(self.product.pk),
                 "headline_ar": "مكرر",
                 "display_order": "2",
@@ -833,12 +943,14 @@ class FeaturedProductAdminTests(_AdminTestBase):
         edit_resp = self.client.post(
             change_url,
             {
+                "slide_type": FeaturedProduct.SlideType.PRODUCT,
                 "product": str(self.product.pk),
                 "headline_ar": "عرض محدث",
                 "subtitle_ar": "جديد",
                 "headline_en": "Updated Offer",
                 "subtitle_en": "New",
                 "display_order": "5",
+                "is_hidden": "on",
                 "is_active": "",
             },
         )
@@ -847,12 +959,101 @@ class FeaturedProductAdminTests(_AdminTestBase):
         self.assertEqual(featured.headline_ar, "عرض محدث")
         self.assertEqual(featured.display_order, 5)
         self.assertFalse(featured.is_active)
+        self.assertTrue(featured.is_hidden)
+        self.assertFalse(featured.show_headline)
+        self.assertFalse(featured.show_subtitle)
 
         # Delete featured product.
         del_url = reverse("admin:catalog_featuredproduct_delete", args=[featured.pk])
         del_resp = self.client.post(del_url, {"post": "yes"})
         self.assertEqual(del_resp.status_code, 302)
         self.assertFalse(FeaturedProduct.objects.filter(pk=featured.pk).exists())
+
+    def test_banner_slides_url_validation_cleanup_and_visibility_filter(self):
+        add_url = reverse("admin:catalog_featuredproduct_add")
+
+        # Banner without image is rejected
+        no_img_resp = self.client.post(
+            add_url,
+            {
+                "slide_type": FeaturedProduct.SlideType.BANNER,
+                "link_url": "/products/",
+                "display_order": "1",
+                "is_active": "on",
+            },
+        )
+        self.assertEqual(no_img_resp.status_code, 200)
+        self.assertIn("banner_image", no_img_resp.context["adminform"].form.errors)
+
+        # Dangerous URL schemes and protocol-relative URLs are rejected
+        for bad_url in ("javascript:alert(1)", "//evil.example.com/phish"):
+            bad_resp = self.client.post(
+                add_url,
+                {
+                    "slide_type": FeaturedProduct.SlideType.BANNER,
+                    "banner_image": _make_image_file("bad-url.png"),
+                    "link_url": bad_url,
+                    "display_order": "1",
+                    "is_active": "on",
+                },
+            )
+            self.assertEqual(bad_resp.status_code, 200)
+            self.assertIn("link_url", bad_resp.context["adminform"].form.errors)
+
+        # Create visible clickable banner
+        ok_banner = self.client.post(
+            add_url,
+            {
+                "slide_type": FeaturedProduct.SlideType.BANNER,
+                "banner_image": _make_image_file("banner1.png"),
+                "link_url": "/products/types/feat-cat/",
+                "headline_ar": "عروض الموسم",
+                "subtitle_ar": "تشكيلة جديدة",
+                "show_headline": "on",
+                "show_subtitle": "on",
+                "display_order": "1",
+                "is_active": "on",
+            },
+        )
+        self.assertEqual(ok_banner.status_code, 302)
+        visible_banner = FeaturedProduct.objects.get(headline_ar="عروض الموسم")
+        old_banner_name = visible_banner.banner_image.name
+        self.assertTrue(default_storage.exists(old_banner_name))
+
+        # Create hidden static banner
+        hidden_resp = self.client.post(
+            add_url,
+            {
+                "slide_type": FeaturedProduct.SlideType.BANNER,
+                "banner_image": _make_image_file("banner2.png"),
+                "link_url": "",
+                "headline_ar": "بانر مخفي",
+                "display_order": "2",
+                "is_hidden": "on",
+                "is_active": "on",
+            },
+        )
+        self.assertEqual(hidden_resp.status_code, 302)
+        hidden_banner = FeaturedProduct.objects.get(headline_ar="بانر مخفي")
+
+        # Changelist visibility filter separates visible vs hidden items
+        changelist_url = reverse("admin:catalog_featuredproduct_changelist")
+        vis_resp = self.client.get(f"{changelist_url}?visibility=visible")
+        self.assertEqual(vis_resp.status_code, 200)
+        self.assertEqual(list(vis_resp.context["cl"].result_list), [visible_banner])
+
+        hid_resp = self.client.get(f"{changelist_url}?visibility=hidden")
+        self.assertEqual(hid_resp.status_code, 200)
+        self.assertEqual(list(hid_resp.context["cl"].result_list), [hidden_banner])
+
+        # Deleting banner cleans up its stored image
+        del_resp = self.client.post(
+            reverse("admin:catalog_featuredproduct_delete", args=[visible_banner.pk]),
+            {"post": "yes"},
+        )
+        self.assertEqual(del_resp.status_code, 302)
+        self.assertFalse(default_storage.exists(old_banner_name))
+        self.assertTrue(FeaturedProduct.objects.filter(pk=hidden_banner.pk).exists())
 
 
 class TicketAdminTests(_AdminTestBase):

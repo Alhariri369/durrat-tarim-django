@@ -162,6 +162,83 @@ class ResendEmailBackendTests(SimpleTestCase):
         self.assertEqual(second_payload["text"], "Plain body")
         self.assertEqual(second_payload["html"], "<h1>HTML body</h1>")
 
+    @patch("durrat_tarim.email_backend.urllib.request.urlopen")
+    def test_send_preserves_utf8_arabic_sender_display_name(self, urlopen):
+        ok_resp = MagicMock()
+        ok_resp.__enter__.return_value.read.return_value = b'{"id":"ok"}'
+        urlopen.return_value = ok_resp
+        backend = ResendEmailBackend()
+
+        msg = self._make_message(from_email="درة تريم <noreply@durrattarim.com>")
+        self.assertEqual(backend.send_messages([msg]), 1)
+        payload = json.loads(urlopen.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(payload["from"], "درة تريم <noreply@durrattarim.com>")
+
+    def test_resolve_email_backend_and_check_services_email(self):
+        from durrat_tarim.settings import _resolve_email_backend
+
+        self.assertEqual(
+            _resolve_email_backend(
+                explicit_backend="custom.Backend",
+                debug=True,
+                resend_api_key="re_123",
+                email_host="smtp.example.com",
+            ),
+            "custom.Backend",
+        )
+        self.assertEqual(
+            _resolve_email_backend(
+                explicit_backend="",
+                debug=True,
+                resend_api_key="re_123",
+                email_host="",
+            ),
+            "django.core.mail.backends.console.EmailBackend",
+        )
+        self.assertEqual(
+            _resolve_email_backend(
+                explicit_backend="",
+                debug=False,
+                resend_api_key="re_123",
+                email_host="smtp.example.com",
+            ),
+            "durrat_tarim.email_backend.ResendEmailBackend",
+        )
+        self.assertEqual(
+            _resolve_email_backend(
+                explicit_backend="",
+                debug=False,
+                resend_api_key="",
+                email_host="smtp.example.com",
+            ),
+            "django.core.mail.backends.smtp.EmailBackend",
+        )
+
+        # check_services --check-email fails in prod when onboarding@resend.dev is used
+        from catalog.management.commands.check_services import Command as CheckServicesCommand
+
+        cmd = CheckServicesCommand(stdout=io.StringIO(), stderr=io.StringIO())
+        failures = []
+        with override_settings(
+            DEBUG=False,
+            EMAIL_BACKEND="durrat_tarim.email_backend.ResendEmailBackend",
+            RESEND_API_KEY="re_live",
+            DEFAULT_FROM_EMAIL="Durrat Tarim <onboarding@resend.dev>",
+        ):
+            cmd._check_email(failures)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("onboarding@resend.dev", failures[0])
+
+        ok_failures = []
+        with override_settings(
+            DEBUG=False,
+            EMAIL_BACKEND="durrat_tarim.email_backend.ResendEmailBackend",
+            RESEND_API_KEY="re_live",
+            DEFAULT_FROM_EMAIL="درة تريم <noreply@durrattarim.com>",
+        ):
+            cmd._check_email(ok_failures)
+        self.assertEqual(ok_failures, [])
+
 
 class ContextProcessorTests(TestCase):
     def setUp(self):

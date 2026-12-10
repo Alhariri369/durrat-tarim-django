@@ -16,7 +16,14 @@ from accounts.models import User
 
 from .currency import sar_to_yer, sar_to_yer_display
 from .image_storage import _validate_image
-from .models import Category, Favorite, FeaturedProduct, Product, StoreSettings
+from .models import (
+    Category,
+    Favorite,
+    FeaturedProduct,
+    Product,
+    ProductImage,
+    StoreSettings,
+)
 from .views import PRODUCTS_PER_PAGE, _public_products
 from .whatsapp import MAX_FAVORITES_PER_MESSAGE, product_whatsapp_clicked
 
@@ -592,3 +599,164 @@ class FavoriteMilestoneTests(_LocalMediaTestCase):
         self.assertIn(reverse("product-detail", args=[self.product.pk]), message)
         self.assertLessEqual(len(message), 3500)
         self.assertEqual(MAX_FAVORITES_PER_MESSAGE, 20)
+
+    def test_ajax_favorite_add_remove_and_auth_guards(self):
+        ajax_headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        add_url = reverse("favorite-add", args=[self.product.pk])
+        remove_url = reverse("favorite-remove", args=[self.product.pk])
+
+        # Anonymous AJAX receives 401 JSON with login redirect_url
+        anon_resp = self.client.post(add_url, **ajax_headers)
+        self.assertEqual(anon_resp.status_code, 401)
+        anon_data = anon_resp.json()
+        self.assertFalse(anon_data["ok"])
+        self.assertEqual(anon_data["reason"], "unauthenticated")
+        self.assertIn(reverse("account_login"), anon_data["redirect_url"])
+
+        # Unverified user AJAX receives 403 JSON with verification redirect_url
+        self.client.force_login(self.unverified_user)
+        unv_resp = self.client.post(add_url, **ajax_headers)
+        self.assertEqual(unv_resp.status_code, 403)
+        unv_data = unv_resp.json()
+        self.assertFalse(unv_data["ok"])
+        self.assertEqual(unv_data["reason"], "unverified")
+        self.assertIn(
+            reverse("account_email_verification_sent"), unv_data["redirect_url"]
+        )
+
+        # Verified user AJAX add & remove return 200 JSON without redirect
+        self.client.force_login(self.user)
+        add_resp = self.client.post(add_url, **ajax_headers)
+        self.assertEqual(add_resp.status_code, 200)
+        add_data = add_resp.json()
+        self.assertTrue(add_data["ok"])
+        self.assertTrue(add_data["is_favorite"])
+        self.assertEqual(add_data["product_id"], self.product.pk)
+        self.assertEqual(add_data["next_action"], remove_url)
+        self.assertEqual(add_data["favorite_count"], 1)
+
+        rem_resp = self.client.post(remove_url, **ajax_headers)
+        self.assertEqual(rem_resp.status_code, 200)
+        rem_data = rem_resp.json()
+        self.assertTrue(rem_data["ok"])
+        self.assertFalse(rem_data["is_favorite"])
+        self.assertEqual(rem_data["next_action"], add_url)
+        self.assertEqual(rem_data["favorite_count"], 0)
+
+        # Inactive product returns 404 JSON
+        inactive_resp = self.client.post(
+            reverse("favorite-add", args=[self.inactive_product.pk]), **ajax_headers
+        )
+        self.assertEqual(inactive_resp.status_code, 404)
+        self.assertFalse(inactive_resp.json()["ok"])
+
+        # CSRF check is still enforced for AJAX requests
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.user)
+        self.assertEqual(csrf_client.post(add_url, **ajax_headers).status_code, 403)
+
+
+class ProductGalleryAndFeaturedBannerTests(_LocalMediaTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.create(
+            name_ar="جلابيات",
+            slug="jalabiyas",
+            image=_fake_image("jalabiya-cat.jpg"),
+        )
+        cls.product = Product.objects.create(
+            name_ar="جلابية مطرزة",
+            slug="embroidered-jalabiya",
+            description_ar="وصف تفصيلي للجلابية.",
+            category=cls.category,
+            price_sar=decimal.Decimal("180.00"),
+            image=_fake_image("main-jalabiya.jpg"),
+        )
+        cls.related = Product.objects.create(
+            name_ar="جلابية حرير",
+            slug="silk-jalabiya",
+            category=cls.category,
+            price_sar=decimal.Decimal("210.00"),
+            image=_fake_image("silk-jalabiya.jpg"),
+        )
+        cls.extra_1 = ProductImage.objects.create(
+            product=cls.product,
+            image=_fake_image("extra-1.jpg"),
+            alt_text="صورة التطريز",
+            display_order=1,
+        )
+        cls.extra_2 = ProductImage.objects.create(
+            product=cls.product,
+            image=_fake_image("extra-2.jpg"),
+            alt_text="صورة الظهر",
+            display_order=2,
+        )
+
+    def test_product_detail_renders_gallery_progressive_attrs_json_ld_and_related(self):
+        resp = self.client.get(reverse("product-detail", args=[self.product.pk]))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertIn("data-product-gallery", html)
+        self.assertIn('fetchpriority="high"', html)
+        self.assertIn(f'data-full-src="{self.extra_1.image.url}?tr=w-1200,f-webp,q-85"', html)
+        self.assertIn(f'data-full-src="{self.extra_2.image.url}?tr=w-1200,f-webp,q-85"', html)
+        self.assertIn("1 / 3", html)
+        self.assertIn(self.related.name_ar, html)
+        # JSON-LD contains main + secondary images
+        self.assertIn(self.extra_1.image.url, html)
+        self.assertIn(self.extra_2.image.url, html)
+
+    def test_featured_slider_supports_banners_text_toggles_and_hidden_flag(self):
+        # Product slide with headline hidden and subtitle shown
+        FeaturedProduct.objects.create(
+            slide_type=FeaturedProduct.SlideType.PRODUCT,
+            product=self.product,
+            headline_ar="عنوان مخفي للمنتج",
+            subtitle_ar="وصف ظاهر للمنتج",
+            show_headline=False,
+            show_subtitle=True,
+            display_order=1,
+        )
+        # Clickable banner slide with headline shown
+        clickable_banner = FeaturedProduct.objects.create(
+            slide_type=FeaturedProduct.SlideType.BANNER,
+            banner_image=_fake_image("clickable-banner.jpg"),
+            link_url="/products/types/jalabiyas/",
+            headline_ar="عنوان البانر القابل للنقر",
+            subtitle_ar="فرعي مخفي",
+            show_headline=True,
+            show_subtitle=False,
+            display_order=2,
+        )
+        # Static banner (no link_url, no text)
+        static_banner = FeaturedProduct.objects.create(
+            slide_type=FeaturedProduct.SlideType.BANNER,
+            banner_image=_fake_image("static-banner.jpg"),
+            link_url="",
+            headline_ar="عنوان لن يظهر",
+            show_headline=False,
+            show_subtitle=False,
+            display_order=3,
+        )
+        # Hidden banner must NOT appear on storefront
+        hidden_banner = FeaturedProduct.objects.create(
+            slide_type=FeaturedProduct.SlideType.BANNER,
+            banner_image=_fake_image("hidden-banner.jpg"),
+            headline_ar="بانر مخفي تماماً",
+            is_hidden=True,
+            display_order=4,
+        )
+
+        resp = self.client.get(reverse("home"))
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+        self.assertNotIn("عنوان مخفي للمنتج", html)
+        self.assertIn("وصف ظاهر للمنتج", html)
+        self.assertIn(clickable_banner.banner_image.url, html)
+        self.assertIn('href="/products/types/jalabiyas/"', html)
+        self.assertIn("عنوان البانر القابل للنقر", html)
+        self.assertNotIn("فرعي مخفي", html)
+        self.assertIn(static_banner.banner_image.url, html)
+        self.assertNotIn("عنوان لن يظهر", html)
+        self.assertNotIn(hidden_banner.banner_image.url, html)
+        self.assertNotIn("بانر مخفي تماماً", html)

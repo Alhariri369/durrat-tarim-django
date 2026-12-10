@@ -56,6 +56,11 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            "--check-email",
+            action="store_true",
+            help="Verify email backend and sender configuration (Resend or Django SMTP).",
+        )
+        parser.add_argument(
             "--timeout",
             type=float,
             default=15.0,
@@ -70,11 +75,15 @@ class Command(BaseCommand):
         self._check_static_files(failures)
 
         check_imagekit = options["check_imagekit"]
+        check_email = options["check_email"]
         write_test = options["write_test"]
         timeout = options["timeout"]
 
         if check_imagekit:
             self._check_imagekit(failures, timeout=timeout)
+
+        if check_email:
+            self._check_email(failures)
 
         if write_test:
             self._check_storage_write(failures, use_imagekit=check_imagekit)
@@ -218,6 +227,56 @@ class Command(BaseCommand):
             "imagekit",
             f"Authenticated successfully (endpoint={url_endpoint.rstrip('/')})",
         )
+
+    def _check_email(self, failures: list[str]) -> None:
+        backend = getattr(settings, "EMAIL_BACKEND", "") or ""
+        sender = getattr(settings, "DEFAULT_FROM_EMAIL", "") or ""
+
+        if not backend:
+            self._fail(failures, "email", "EMAIL_BACKEND is not configured")
+            return
+
+        if not sender:
+            self._fail(failures, "email", "DEFAULT_FROM_EMAIL is not configured")
+            return
+
+        if backend.endswith("ResendEmailBackend"):
+            api_key = (getattr(settings, "RESEND_API_KEY", "") or "").strip()
+            if not api_key:
+                self._fail(
+                    failures, "email:resend", "RESEND_API_KEY is not configured"
+                )
+                return
+            if not settings.DEBUG and "onboarding@resend.dev" in sender.lower():
+                self._fail(
+                    failures,
+                    "email:resend",
+                    "RESEND_SENDER uses onboarding@resend.dev in production; "
+                    "verify durrattarim.com in Resend and set a domain sender",
+                )
+                return
+            self._ok(
+                "email:resend",
+                f"Configured (sender={sender})",
+            )
+            return
+
+        if backend.endswith("smtp.EmailBackend"):
+            host = (getattr(settings, "EMAIL_HOST", "") or "").strip()
+            port = getattr(settings, "EMAIL_PORT", None)
+            if not host:
+                self._fail(failures, "email:smtp", "EMAIL_HOST is not configured")
+                return
+            if not port:
+                self._fail(failures, "email:smtp", "EMAIL_PORT is not configured")
+                return
+            self._ok(
+                "email:smtp",
+                f"Configured (host={host}:{port}, sender={sender})",
+            )
+            return
+
+        self._ok("email", f"Backend={backend} (sender={sender})")
 
     def _check_storage_write(
         self, failures: list[str], use_imagekit: bool = False

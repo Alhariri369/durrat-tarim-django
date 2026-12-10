@@ -1,5 +1,12 @@
 <form
     method="post"
+    data-favorite-form
+    data-product-id="{{ product.pk }}"
+    data-product-name="{{ product.name_ar }}"
+    data-add-url="{% url 'favorite-add' product.pk %}"
+    data-remove-url="{% url 'favorite-remove' product.pk %}"
+    data-is-favorite="{% if product.is_favorite %}true{% else %}false{% endif %}"
+    data-variant="{% if variant == 'icon' %}icon{% else %}full{% endif %}"
     class="{% if variant == 'icon' %}inline-flex{% else %}w-full{% endif %}"
     action="{% if product.is_favorite %}{% url 'favorite-remove' product.pk %}{% else %}{% url 'favorite-add' product.pk %}{% endif %}"
 >
@@ -11,27 +18,15 @@
         data-icon-only
         aria-pressed="{% if product.is_favorite %}true{% else %}false{% endif %}"
         aria-label="{% if product.is_favorite %}إزالة {{ product.name_ar }} من المفضلة{% else %}إضافة {{ product.name_ar }} إلى المفضلة{% endif %}"
-        class="flex h-11 w-11 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 {% if product.is_favorite %}border-rose-300 bg-rose-50/95 text-rose-600 hover:bg-rose-100{% else %}border-secondary/12 bg-surface/92 text-secondary/70 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600{% endif %}"
+        class="relative flex h-11 w-11 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 {% if product.is_favorite %}border-rose-300 bg-rose-50/95 text-rose-600 hover:bg-rose-100{% else %}border-secondary/12 bg-surface/92 text-secondary/70 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600{% endif %}"
     >
-        {% if product.is_favorite %}
         <svg
+            data-fav-icon
             xmlns="http://www.w3.org/2000/svg"
             class="h-5 w-5"
             viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-        >
-            <path
-                d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-            />
-        </svg>
-        {% else %}
-        <svg
-            xmlns="http://www.w3.org/2000/svg"
-            class="h-5 w-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
+            fill="{% if product.is_favorite %}currentColor{% else %}none{% endif %}"
+            stroke="{% if product.is_favorite %}none{% else %}currentColor{% endif %}"
             stroke-width="1.85"
             aria-hidden="true"
         >
@@ -41,34 +36,20 @@
                 d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
             />
         </svg>
-        {% endif %}
     </button>
     {% else %}
     <button
         type="submit"
         aria-pressed="{% if product.is_favorite %}true{% else %}false{% endif %}"
-        class="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 {% if product.is_favorite %}border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100{% else %}border-secondary/15 bg-surface text-secondary/80 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700{% endif %}"
+        class="relative inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-5 py-3 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 {% if product.is_favorite %}border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100{% else %}border-secondary/15 bg-surface text-secondary/80 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700{% endif %}"
     >
-        {% if product.is_favorite %}
         <svg
+            data-fav-icon
             xmlns="http://www.w3.org/2000/svg"
-            class="h-4 w-4 shrink-0 text-rose-600"
+            class="h-4 w-4 shrink-0 {% if product.is_favorite %}text-rose-600{% endif %}"
             viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-        >
-            <path
-                d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-            />
-        </svg>
-        <span>إزالة من المفضلة</span>
-        {% else %}
-        <svg
-            xmlns="http://www.w3.org/2000/svg"
-            class="h-4 w-4 shrink-0"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
+            fill="{% if product.is_favorite %}currentColor{% else %}none{% endif %}"
+            stroke="{% if product.is_favorite %}none{% else %}currentColor{% endif %}"
             stroke-width="2"
             aria-hidden="true"
         >
@@ -78,8 +59,7 @@
                 d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
             />
         </svg>
-        <span>إضافة إلى المفضلة</span>
-        {% endif %}
+        <span data-fav-label>{% if product.is_favorite %}إزالة من المفضلة{% else %}إضافة إلى المفضلة{% endif %}</span>
     </button>
     {% endif %}
 </form>

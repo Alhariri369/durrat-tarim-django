@@ -159,21 +159,59 @@ STORAGES = {
 
 # ---------- Email ----------
 
-RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-RESEND_SENDER = os.getenv("RESEND_SENDER", "noreply@durrat-tarim.com")
-try:
-    RESEND_TIMEOUT = int(os.getenv("RESEND_TIMEOUT", "10"))
-except ValueError:
-    RESEND_TIMEOUT = 10
 
-if os.getenv("DJANGO_EMAIL_BACKEND"):
-    EMAIL_BACKEND = os.getenv("DJANGO_EMAIL_BACKEND")
-elif DEBUG:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-else:
-    EMAIL_BACKEND = "durrat_tarim.email_backend.ResendEmailBackend"
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, str(default)))
+    except ValueError:
+        return default
 
-DEFAULT_FROM_EMAIL = RESEND_SENDER
+
+def _resolve_email_backend(
+    *,
+    explicit_backend: str,
+    debug: bool,
+    resend_api_key: str,
+    email_host: str,
+) -> str:
+    if explicit_backend:
+        return explicit_backend
+    if debug:
+        return "django.core.mail.backends.console.EmailBackend"
+    if resend_api_key:
+        return "durrat_tarim.email_backend.ResendEmailBackend"
+    if email_host:
+        return "django.core.mail.backends.smtp.EmailBackend"
+    return "durrat_tarim.email_backend.ResendEmailBackend"
+
+
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+RESEND_SENDER = os.getenv("RESEND_SENDER", "noreply@durrattarim.com").strip()
+RESEND_TIMEOUT = _env_int("RESEND_TIMEOUT", 10)
+
+# Optional Django SMTP configuration (works with Resend SMTP, Brevo, Zoho, SES, etc.)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "").strip()
+EMAIL_PORT = _env_int("EMAIL_PORT", 587)
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True") == "True"
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False") == "True"
+EMAIL_TIMEOUT = _env_int("EMAIL_TIMEOUT", 10)
+
+EMAIL_BACKEND = _resolve_email_backend(
+    explicit_backend=os.getenv("DJANGO_EMAIL_BACKEND", "").strip(),
+    debug=DEBUG,
+    resend_api_key=RESEND_API_KEY,
+    email_host=EMAIL_HOST,
+)
+
+DEFAULT_FROM_EMAIL = (
+    os.getenv("DEFAULT_FROM_EMAIL", "").strip()
+    or RESEND_SENDER
+    or EMAIL_HOST_USER
+    or "noreply@durrattarim.com"
+)
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 # ---------- django-allauth ----------
 
@@ -187,6 +225,7 @@ ACCOUNT_EMAIL_CONFIRMATION_EXPIRE_DAYS = 3
 ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True
 ACCOUNT_LOGOUT_ON_GET = False
 ACCOUNT_PREVENT_ENUMERATION = True
+ACCOUNT_EMAIL_SUBJECT_PREFIX = ""
 ACCOUNT_RATE_LIMITS = {"login_failed": "5/300s"}
 ACCOUNT_ADAPTER = "accounts.adapter.AccountAdapter"
 SOCIALACCOUNT_ADAPTER = "accounts.adapter.SocialAccountAdapter"

@@ -55,6 +55,54 @@ class AccountViewsTests(TestCase):
         )
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["user@example.com"])
+        self.assertIn("درة تريم", mail.outbox[0].subject)
+        self.assertNotIn("example.com", mail.outbox[0].subject)
+        self.assertTrue(
+            any(
+                mimetype == "text/html" and 'dir="rtl"' in content
+                for content, mimetype in getattr(mail.outbox[0], "alternatives", [])
+            )
+        )
+
+    def test_resend_verification_sends_once_rate_limits_and_prevents_enumeration(self):
+        cache.clear()
+        user = User.objects.create_user(
+            email="pending@example.com",
+            password=self.password,
+            full_name="Pending User",
+        )
+        EmailAddress.objects.create(
+            user=user, email=user.email, primary=True, verified=False
+        )
+
+        resend_url = reverse("account_resend_verification")
+        first = self.client.post(resend_url, {"email": "pending@example.com"})
+        self.assertRedirects(
+            first, reverse("account_email_verification_sent"), fetch_redirect_response=False
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["pending@example.com"])
+
+        # Immediate second attempt is rate-limited (no extra email)
+        second = self.client.post(resend_url, {"email": "pending@example.com"})
+        self.assertRedirects(
+            second, reverse("account_email_verification_sent"), fetch_redirect_response=False
+        )
+        self.assertEqual(len(mail.outbox), 1)
+
+        # Unknown email returns same redirect without sending mail or leaking state
+        unknown = self.client.post(resend_url, {"email": "nobody@example.com"})
+        self.assertRedirects(
+            unknown, reverse("account_email_verification_sent"), fetch_redirect_response=False
+        )
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_default_site_migration_sets_durrat_tarim_domain(self):
+        from django.contrib.sites.models import Site
+
+        site = Site.objects.get(id=1)
+        self.assertEqual(site.domain, "durrattarim.com")
+        self.assertEqual(site.name, "درة تريم")
 
     def test_email_confirmation_logs_user_in_and_redirects_home(self):
         self.client.post(
