@@ -51,3 +51,73 @@ jobs:
 
       - name: Enforce coverage threshold (>= 85%)
         run: uv run coverage report --fail-under=85
+
+  migrate-prod:
+    needs: test-and-lint
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: migrate-prod
+      cancel-in-progress: false
+
+    env:
+      DJANGO_DEBUG: "False"
+      USE_REMOTE_DB: "True"
+      DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+      POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+      POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+      POSTGRES_PORT: ${{ secrets.POSTGRES_PORT || '5432' }}
+      VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+
+    steps:
+      - name: Check production database secrets
+        id: check-secrets
+        shell: bash
+        run: |
+          missing=()
+          for var in DJANGO_SECRET_KEY POSTGRES_HOST POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB; do
+            if [ -z "${!var}" ]; then
+              missing+=("$var")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Production migration skipped::Missing required secrets in the 'production' GitHub Environment: ${missing[*]}. Configure DJANGO_SECRET_KEY, POSTGRES_HOST, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB (optional: POSTGRES_PORT defaulting to 5432, and VERCEL_DEPLOY_HOOK_URL) to enable automated migrations on main."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check-secrets.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.13
+        if: steps.check-secrets.outputs.configured == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Install dependencies
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: uv sync --frozen
+
+      - name: Run production database migrations
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: uv run python manage.py migrate --noinput
+
+      - name: Harden PostgreSQL RLS and privileges
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: uv run python manage.py harden_postgres_rls
+
+      - name: Run service health checks
+        if: steps.check-secrets.outputs.configured == 'true'
+        run: uv run python manage.py check_services
+
+      - name: Trigger Vercel deploy hook
+        if: steps.check-secrets.outputs.configured == 'true' && env.VERCEL_DEPLOY_HOOK_URL != ''
+        shell: bash
+        run: curl --fail --silent --show-error -X POST "$VERCEL_DEPLOY_HOOK_URL"
