@@ -51,18 +51,141 @@
   }
 
   /* ============================================================
-     Active Nav Link Highlight
+     Active Nav Link Highlight (Longest-Prefix Match per <nav>)
      ============================================================ */
+  function normalizePath(path) {
+    if (!path) return '/';
+    const cleaned = path.startsWith('/') ? path : `/${path}`;
+    return cleaned.endsWith('/') ? cleaned : `${cleaned}/`;
+  }
+
   function highlightActiveNav() {
-    const currentPath = window.location.pathname;
+    const currentPath = normalizePath(window.location.pathname);
+    const groups = new Map();
+
     document.querySelectorAll('[data-nav-link]').forEach(link => {
-      const href = link.getAttribute('href');
-      if (href === currentPath || (href !== '/' && currentPath.startsWith(href))) {
-        link.classList.add('text-primary', 'bg-primary/8');
-        link.classList.remove('text-secondary/80');
-        link.setAttribute('aria-current', 'page');
+      const container = link.closest('nav') || document;
+      if (!groups.has(container)) {
+        groups.set(container, []);
+      }
+      groups.get(container).push(link);
+    });
+
+    groups.forEach(links => {
+      let bestLink = null;
+      let bestHref = '';
+
+      links.forEach(link => {
+        const rawHref = link.getAttribute('href');
+        if (!rawHref || rawHref.startsWith('#')) return;
+
+        let linkUrl;
+        try {
+          linkUrl = new URL(rawHref, window.location.origin);
+        } catch {
+          return;
+        }
+        if (linkUrl.origin !== window.location.origin) return;
+
+        const normalizedHref = normalizePath(linkUrl.pathname);
+        const isExact = normalizedHref === currentPath;
+        const isPrefix = normalizedHref !== '/' && currentPath.startsWith(normalizedHref);
+
+        if ((isExact || isPrefix) && normalizedHref.length > bestHref.length) {
+          bestLink = link;
+          bestHref = normalizedHref;
+        }
+      });
+
+      if (!bestLink) return;
+
+      bestLink.classList.add('text-primary', 'bg-primary/8');
+      bestLink.classList.remove('text-secondary/80');
+      bestLink.setAttribute('aria-current', 'page');
+
+      if (bestHref === currentPath) {
+        bestLink.classList.add('pointer-events-none', 'cursor-default');
+        bestLink.setAttribute('aria-disabled', 'true');
+        bestLink.setAttribute('tabindex', '-1');
+        bestLink.addEventListener('click', (e) => {
+          e.preventDefault();
+        });
       }
     });
+  }
+
+  /* ============================================================
+     Auto-Fit Header Search Input Font Size
+     ============================================================ */
+  function initAutoFitSearch() {
+    const inputs = Array.from(document.querySelectorAll('[data-autofit-search]'));
+    if (!inputs.length) return;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const MIN_FONT_SIZE = 10.5;
+    const MAX_FONT_SIZE = 14;
+
+    const fitInput = (input) => {
+      if (!input.clientWidth) return;
+
+      const style = window.getComputedStyle(input);
+      const paddingLeft = parseFloat(style.paddingLeft) || 0;
+      const paddingRight = parseFloat(style.paddingRight) || 0;
+      const usableWidth = input.clientWidth - paddingLeft - paddingRight - 4;
+      if (usableWidth <= 0) return;
+
+      const text = input.value || input.placeholder || '';
+      if (!text) {
+        input.style.fontSize = `${MAX_FONT_SIZE}px`;
+        return;
+      }
+
+      const measureAt = (size) => {
+        ctx.font = `${style.fontStyle} ${style.fontWeight} ${size}px ${style.fontFamily}`;
+        return ctx.measureText(text).width;
+      };
+
+      let nextSize = MAX_FONT_SIZE;
+      if (measureAt(MAX_FONT_SIZE) > usableWidth) {
+        let low = MIN_FONT_SIZE;
+        let high = MAX_FONT_SIZE;
+        while (high - low > 0.1) {
+          const mid = (low + high) / 2;
+          if (measureAt(mid) <= usableWidth) {
+            low = mid;
+          } else {
+            high = mid;
+          }
+        }
+        nextSize = Math.max(MIN_FONT_SIZE, Math.floor(low * 4) / 4);
+      }
+
+      input.style.fontSize = `${nextSize}px`;
+    };
+
+    const fitAll = () => {
+      inputs.forEach(fitInput);
+    };
+
+    fitAll();
+    inputs.forEach(input => {
+      input.addEventListener('input', () => fitInput(input));
+    });
+    window.addEventListener('resize', fitAll, { passive: true });
+
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+      document.fonts.ready.then(fitAll);
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(entries => {
+        entries.forEach(entry => fitInput(entry.target));
+      });
+      inputs.forEach(input => observer.observe(input));
+    }
   }
 
   /* ============================================================
@@ -421,6 +544,7 @@
   function init() {
     initScrollReveal();
     highlightActiveNav();
+    initAutoFitSearch();
     initWhatsAppFloat();
     initMobileMenu();
     initFAQ();
