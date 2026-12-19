@@ -275,6 +275,32 @@ class TicketModelAndFormTests(TestCase):
         self.assertEqual(form.cleaned_data["subject"], "استفسار عن مقاس")
         self.assertEqual(form.cleaned_data["website"], "")
 
+        diacritic_form = ContactForm(
+            data={
+                "name": "نُورَة العَطَّاس",
+                "phone": "0512345678",
+                "subject": "استفسار",
+                "message": "أرغب في معرفة التفاصيل المتاحة للطلب.",
+                "website": "",
+            }
+        )
+        self.assertTrue(diacritic_form.is_valid(), diacritic_form.errors)
+        self.assertEqual(diacritic_form.cleaned_data["name"], "نوره العطاس")
+
+        for bad_form_name in ("\u064e\u064e\u064e", "أح", "Alice"):
+            with self.subTest(bad_form_name=bad_form_name):
+                invalid_form = ContactForm(
+                    data={
+                        "name": bad_form_name,
+                        "phone": "0512345678",
+                        "subject": "استفسار",
+                        "message": "أرغب في معرفة التفاصيل المتاحة للطلب.",
+                        "website": "",
+                    }
+                )
+                self.assertFalse(invalid_form.is_valid())
+                self.assertIn("name", invalid_form.errors)
+
         blank_subject_form = ContactForm(
             data={
                 "name": "نورة أحمد",

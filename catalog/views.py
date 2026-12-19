@@ -3,8 +3,20 @@ from urllib.parse import urlencode
 from allauth.account.models import EmailAddress
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import BooleanField, Count, Exists, OuterRef, Prefetch, Q, Value
+from django.db import DatabaseError, connection
+from django.db.models import (
+    BooleanField,
+    Count,
+    Exists,
+    F,
+    OuterRef,
+    Prefetch,
+    Q,
+    TextField,
+    Value,
+)
 from django.db.models.expressions import RawSQL
+from django.db.models.functions import Replace
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -226,7 +238,18 @@ def _verified_user_redirect(request):
 
 
 def health(request):
-    return JsonResponse({"status": "online", "store": "durrat_tarim"})
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except DatabaseError:
+        return JsonResponse(
+            {"status": "degraded", "store": "durrat_tarim", "database": "error"},
+            status=503,
+        )
+    return JsonResponse(
+        {"status": "online", "store": "durrat_tarim", "database": "ok"}
+    )
 
 
 def home(request):
@@ -330,18 +353,50 @@ def all_products(request):
     )
 
 
+_ARABIC_SQL_REPLACEMENTS = (
+    ("إ", "ا"),
+    ("أ", "ا"),
+    ("آ", "ا"),
+    ("ة", "ه"),
+    ("ى", "ي"),
+    ("ک", "ك"),
+    ("\u0617", ""),
+    ("\u0618", ""),
+    ("\u0619", ""),
+    ("\u061a", ""),
+    ("\u064b", ""),
+    ("\u064c", ""),
+    ("\u064d", ""),
+    ("\u064e", ""),
+    ("\u064f", ""),
+    ("\u0650", ""),
+    ("\u0651", ""),
+    ("\u0652", ""),
+)
+
+
+def _normalized_ar_expr(field_name: str):
+    expr = F(field_name)
+    for src, dst in _ARABIC_SQL_REPLACEMENTS:
+        expr = Replace(expr, Value(src), Value(dst), output_field=TextField())
+    return expr
+
+
 def search_products(request):
     raw_query = request.GET.get("q", request.GET.get("product_desc", "")).strip()
-    # normalize_arabic() maps alef/hamza/yaa variants so "ابيض" finds "أبيض"
-    # etc. — both the raw and normalized forms are searched.
+    # normalize_arabic() maps alef/hamza/yaa/taa-marbuta/diacritic variants
+    # bidirectionally so "ابيض" finds "أبيض" and vice versa.
     query = normalize_arabic(raw_query)
     products = _public_products(request.user)
     if raw_query:
-        products = products.filter(
+        products = products.annotate(
+            _norm_name_ar=_normalized_ar_expr("name_ar"),
+            _norm_description_ar=_normalized_ar_expr("description_ar"),
+        ).filter(
             Q(name_ar__icontains=raw_query)
             | Q(description_ar__icontains=raw_query)
-            | Q(name_ar__icontains=query)
-            | Q(description_ar__icontains=query)
+            | Q(_norm_name_ar__icontains=query)
+            | Q(_norm_description_ar__icontains=query)
         )
     page_obj, pagination_query = _paginate(
         request, products.order_by("-created_at", "-id")

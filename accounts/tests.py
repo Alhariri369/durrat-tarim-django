@@ -248,6 +248,30 @@ class AccountViewsTests(TestCase):
             User.objects.filter(email__iexact="user@example.com").count(), 1
         )
 
+    def test_login_lockout_is_case_insensitive(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.create_verified_user()
+        variants = [
+            "User@Example.com",
+            "user@example.com",
+            "USER@EXAMPLE.COM",
+            "uSeR@eXaMpLe.CoM",
+            "User@example.COM",
+        ]
+        for variant in variants:
+            resp = self.client.post(
+                reverse("account_login"),
+                {"email": variant, "password": "wrong-password"},
+            )
+            self.assertEqual(resp.status_code, 401)
+
+        locked_resp = self.client.post(
+            reverse("account_login"),
+            {"email": "user@example.com", "password": self.password},
+        )
+        self.assertEqual(locked_resp.status_code, 429)
+
 
 class AccessControlTests(TestCase):
     @classmethod

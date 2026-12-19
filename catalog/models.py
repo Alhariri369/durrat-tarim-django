@@ -609,6 +609,7 @@ class StoreSettings(models.Model):
                 "يوجد إعداد واحد فقط للمتجر. لا يمكن إنشاء إعداد جديد."
             )
         super().save(*args, **kwargs)
+        self.invalidate_cache()
 
     @classmethod
     def get_current(cls):

@@ -205,6 +205,15 @@ class StoreSettingsTests(TestCase):
         s2 = StoreSettings.get_current()
         self.assertEqual(s2.sar_to_yer_rate, decimal.Decimal("420"))
 
+    def test_save_invalidates_cache_automatically(self):
+        s = StoreSettings.get_current()
+        s.contact_cooldown_seconds = 123
+        s.contact_daily_limit = 9
+        s.save()
+        fresh = StoreSettings.get_current()
+        self.assertEqual(fresh.contact_cooldown_seconds, 123)
+        self.assertEqual(fresh.contact_daily_limit, 9)
+
     def test_cached_context_processor_rate(self):
         s = StoreSettings.get_current()
         s.sar_to_yer_rate = decimal.Decimal("415")
@@ -892,10 +901,23 @@ class ModelAndViewCoverageEdgeTests(_LocalMediaTestCase):
         self.assertFalse(_wants_json(rf.get("/", HTTP_ACCEPT="text/html")))
 
     def test_health_endpoint_and_empty_home_hero(self):
+        from django.db import DatabaseError
+
         health_resp = self.client.get(reverse("health"))
         self.assertEqual(health_resp.status_code, 200)
         self.assertEqual(
-            health_resp.json(), {"status": "online", "store": "durrat_tarim"}
+            health_resp.json(),
+            {"status": "online", "store": "durrat_tarim", "database": "ok"},
+        )
+
+        with patch(
+            "catalog.views.connection.cursor", side_effect=DatabaseError("db down")
+        ):
+            degraded_resp = self.client.get(reverse("health"))
+        self.assertEqual(degraded_resp.status_code, 503)
+        self.assertEqual(
+            degraded_resp.json(),
+            {"status": "degraded", "store": "durrat_tarim", "database": "error"},
         )
 
         home_resp = self.client.get(reverse("home"))
@@ -935,6 +957,33 @@ class ModelAndViewCoverageEdgeTests(_LocalMediaTestCase):
         self.assertEqual(norm_resp.status_code, 200)
         self.assertContains(norm_resp, "شال أبيض فاخر")
         self.assertContains(norm_resp, plain_prod.name_ar)
+
+        # Forward Arabic normalization: plain query matches hamza/taa-marbuta/diacritics in DB
+        plain_query_resp = self.client.get(reverse("product-search"), {"q": "ابيض"})
+        self.assertEqual(plain_query_resp.status_code, 200)
+        self.assertContains(plain_query_resp, "شال أبيض فاخر")
+        self.assertContains(plain_query_resp, plain_prod.name_ar)
+
+        taa_prod = Product.objects.create(
+            name_ar="مخوار مطرزة",
+            slug="embroidered-makhwar",
+            category=self.category,
+            price_sar=decimal.Decimal("50.00"),
+            image=_fake_image("taa.jpg"),
+        )
+        diacritic_prod = Product.objects.create(
+            name_ar="فُسْتَان سهرة",
+            slug="evening-dress",
+            category=self.category,
+            price_sar=decimal.Decimal("80.00"),
+            image=_fake_image("dress.jpg"),
+        )
+        taa_resp = self.client.get(reverse("product-search"), {"q": "مطرزه"})
+        self.assertContains(taa_resp, taa_prod.name_ar)
+        diac_resp = self.client.get(reverse("product-search"), {"q": "فستان"})
+        self.assertContains(diac_resp, diacritic_prod.name_ar)
+        query_diac_resp = self.client.get(reverse("product-search"), {"q": "وِشَاح"})
+        self.assertContains(query_diac_resp, plain_prod.name_ar)
 
         # Empty search sets canonical_url to product-list
         empty_resp = self.client.get(reverse("product-search"))

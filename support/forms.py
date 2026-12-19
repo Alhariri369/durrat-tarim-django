@@ -26,7 +26,6 @@ class ContactForm(forms.Form):
     name = forms.CharField(
         label="الاسم بالكامل",
         max_length=200,
-        validators=[arabic_name_validator],
         widget=forms.TextInput(
             attrs={
                 "placeholder": "مثال: نورة العطاس…",
@@ -87,8 +86,9 @@ class ContactForm(forms.Form):
     )
 
     def clean_name(self):
-        name = self.cleaned_data.get("name", "")
-        return normalize_arabic(name)
+        name = normalize_arabic(self.cleaned_data.get("name", ""))
+        arabic_name_validator(name)
+        return name
 
     def clean_subject(self):
         subject = self.cleaned_data.get("subject", "").strip()

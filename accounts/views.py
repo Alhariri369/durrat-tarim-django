@@ -162,7 +162,7 @@ def login(request):
     # (email, IP) within LOGIN_ATTEMPT_TIMEOUT seconds. Cache-based so it
     # works on Vercel without a shared state store.
     client_ip = request.META.get("REMOTE_ADDR", "")
-    cache_key = f"login_attempts_{email}_{client_ip}"
+    cache_key = f"login_attempts_{email.lower()}_{client_ip}"
 
     attempts = cache.get(cache_key, 0)
     if attempts >= MAX_LOGIN_ATTEMPTS:
