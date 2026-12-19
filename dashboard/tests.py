@@ -161,11 +161,32 @@ class DashboardMetricsTests(TestCase):
             details="تفاصيل التذكرة الرابعة",
             status=Ticket.Status.COMPLETED,
         )
+        Ticket.objects.create(
+            name="عميل خامس",
+            phone="0500000005",
+            subject="رسالة مزعجة",
+            details="تفاصيل التذكرة الخامسة",
+            status=Ticket.Status.REJECTED_SPAM,
+        )
 
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["page_title"], "لوحة التحكم | درة تريم")
+        self.assertEqual(response.context["robots_content"], "noindex,nofollow")
         self.assertEqual(response.context["total_products"], 3)
         self.assertEqual(response.context["total_categories"], 2)
-        self.assertEqual(response.context["total_tickets"], 4)
+        self.assertEqual(response.context["total_tickets"], 5)
         self.assertEqual(response.context["pending_tickets"], 2)
+        self.assertContains(response, "3")
+        self.assertContains(response, "2")
+        self.assertContains(response, "5")
+
+    def test_dashboard_context_metadata_and_empty_state(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "dashboard/index.html")
+        self.assertEqual(response.context["page_title"], "لوحة التحكم | درة تريم")
+        self.assertEqual(response.context["robots_content"], "noindex,nofollow")
+        self.assertContains(response, 'name="robots" content="noindex,nofollow"')

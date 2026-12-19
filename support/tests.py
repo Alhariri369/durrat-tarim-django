@@ -1,16 +1,20 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from allauth.account.models import EmailAddress
+from django.contrib import admin
 from django.core.cache import cache
 from django.core.mail.backends.base import BaseEmailBackend
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
+from catalog.models import StoreSettings
 
+from .forms import ContactForm, arabic_name_validator, arabic_phone_validator
 from .models import Ticket
-from .views import _get_rate_limits
+from .views import _get_rate_limits, _rate_limit_ok, _record_rate_limit
 
 
 class FailingEmailBackend(BaseEmailBackend):
@@ -195,3 +199,230 @@ class SupportViewsTests(TestCase):
         response = self.client.post(self.url, self.valid_payload)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Ticket.objects.count(), 1)
+
+
+class TicketModelAndFormTests(TestCase):
+    def test_ticket_str_default_status_save_updates_date_edited_and_set_null(self):
+        user = User.objects.create_user(
+            email="ticket-owner@example.com", password="secret", full_name="سارة"
+        )
+        staff = User.objects.create_user(
+            email="ticket-staff@example.com",
+            password="secret",
+            full_name="موظفة",
+            is_staff=True,
+        )
+        ticket = Ticket.objects.create(
+            user=user,
+            user_name_snapshot="سارة",
+            user_email_snapshot=user.email,
+            assigned_to=staff,
+            name="سارة علي",
+            phone="0501234567",
+            subject="استفسار شحن",
+            details="متى يصل الطلب إلى تريم؟",
+        )
+        self.assertEqual(ticket.status, Ticket.Status.NEW)
+        self.assertEqual(str(ticket), "سارة علي: استفسار شحن")
+
+        old_edited = timezone.now() - timedelta(days=2)
+        Ticket.objects.filter(pk=ticket.pk).update(date_edited=old_edited)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.date_edited, old_edited)
+
+        ticket.status = Ticket.Status.IN_PROGRESS
+        ticket.save()
+        ticket.refresh_from_db()
+        self.assertGreater(ticket.date_edited, old_edited)
+
+        user.delete()
+        staff.delete()
+        ticket.refresh_from_db()
+        self.assertIsNone(ticket.user)
+        self.assertIsNone(ticket.assigned_to)
+        self.assertEqual(ticket.user_name_snapshot, "سارة")
+        self.assertEqual(ticket.user_email_snapshot, "ticket-owner@example.com")
+
+    def test_contact_form_validators_and_clean_methods(self):
+        from django.core.exceptions import ValidationError
+
+        # Valid phone/name patterns
+        arabic_phone_validator("0551234567")
+        arabic_name_validator("نورة العطاس - أحمد.")
+
+        for bad_phone in ("0651234567", "05512345", "+966551234567", "05abcdefgh"):
+            with self.subTest(phone=bad_phone):
+                with self.assertRaises(ValidationError):
+                    arabic_phone_validator(bad_phone)
+
+        for bad_name in ("أب", "Sara", "1234", "أحمد1"):
+            with self.subTest(name=bad_name):
+                with self.assertRaises(ValidationError):
+                    arabic_name_validator(bad_name)
+
+        form = ContactForm(
+            data={
+                "name": "أميرة العلى",
+                "phone": "0512345678",
+                "subject": "   استفسار عن مقاس   ",
+                "message": "أرغب في معرفة المقاسات المتوفرة لهذه القطعة.",
+                "website": "",
+            }
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        # normalize_arabic normalizes hamza/taa marbuta/alef maqsura
+        self.assertEqual(form.cleaned_data["name"], "اميره العلي")
+        self.assertEqual(form.cleaned_data["subject"], "استفسار عن مقاس")
+        self.assertEqual(form.cleaned_data["website"], "")
+
+        blank_subject_form = ContactForm(
+            data={
+                "name": "نورة أحمد",
+                "phone": "0512345678",
+                "subject": "",
+                "message": "رسالة طويلة بما يكفي لاجتياز التحقق.",
+            }
+        )
+        self.assertTrue(blank_subject_form.is_valid())
+        self.assertEqual(blank_subject_form.cleaned_data["subject"], "استفسار عام")
+
+
+class SupportRateLimitAndAdminTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.factory = RequestFactory()
+        self.url = reverse("contact")
+        self.user = User.objects.create_user(
+            email="rl@example.com", password="secret", full_name=""
+        )
+        EmailAddress.objects.create(
+            user=self.user, email=self.user.email, verified=True, primary=True
+        )
+        self.valid_payload = {
+            "name": "آمنة سالم",
+            "phone": "0509876543",
+            "subject": "سؤال مهم",
+            "message": "تفاصيل كافية عن الاستفسار المطلوب.",
+        }
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_get_rate_limits_uses_store_settings_and_zero_fallback(self):
+        settings_obj = StoreSettings.get_current()
+        settings_obj.contact_cooldown_seconds = 120
+        settings_obj.contact_daily_limit = 3
+        settings_obj.save()
+        StoreSettings.invalidate_cache()
+        self.assertEqual(_get_rate_limits(), (120, 3))
+
+        settings_obj.contact_cooldown_seconds = 0
+        settings_obj.contact_daily_limit = 0
+        settings_obj.save()
+        StoreSettings.invalidate_cache()
+        self.assertEqual(_get_rate_limits(), (600, 5))
+
+    def test_rate_limit_ok_and_record_rate_limit_branches(self):
+        settings_obj = StoreSettings.get_current()
+        settings_obj.contact_cooldown_seconds = 60
+        settings_obj.contact_daily_limit = 2
+        settings_obj.save()
+        StoreSettings.invalidate_cache()
+
+        req = self.factory.post(self.url)
+        req.user = self.user
+
+        # Initially allowed
+        self.assertEqual(_rate_limit_ok(req), (True, ""))
+
+        # First record sets daily count to 1 and activates cooldown
+        _record_rate_limit(req)
+        today = timezone.now().date().isoformat()
+        daily_key = f"contact_daily:{self.user.pk}:{today}"
+        self.assertEqual(cache.get(daily_key), 1)
+
+        allowed, msg = _rate_limit_ok(req)
+        self.assertFalse(allowed)
+        self.assertIn("يرجى الانتظار", msg)
+
+        # Once cooldown expires, second submission is allowed and increments daily counter
+        cache.delete(f"contact_cooldown:{self.user.pk}")
+        self.assertEqual(_rate_limit_ok(req), (True, ""))
+        _record_rate_limit(req)
+        self.assertEqual(cache.get(daily_key), 2)
+
+        # With cooldown cleared again, daily limit (2) blocks further submissions
+        cache.delete(f"contact_cooldown:{self.user.pk}")
+        allowed_daily, msg_daily = _rate_limit_ok(req)
+        self.assertFalse(allowed_daily)
+        self.assertIn("2", msg_daily)
+
+    def test_contact_seo_context_non_primary_email_snapshot_fallback_and_405(self):
+        get_resp = self.client.get(self.url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertEqual(get_resp.context["page_title"], "اتصل بنا | درة تريم")
+        self.assertIn("درة تريم", get_resp.context["meta_description"])
+        self.assertEqual(
+            get_resp.context["breadcrumbs"],
+            [("الرئيسية", "/"), ("اتصل بنا", self.url)],
+        )
+        self.assertEqual(self.client.delete(self.url).status_code, 405)
+
+        # Verified but NOT primary email is rejected
+        non_primary_user = User.objects.create_user(
+            email="nonprimary@example.com", password="secret", full_name="مستخدم"
+        )
+        EmailAddress.objects.create(
+            user=non_primary_user,
+            email=non_primary_user.email,
+            verified=True,
+            primary=False,
+        )
+        self.client.force_login(non_primary_user)
+        np_resp = self.client.post(self.url, self.valid_payload, follow=True)
+        self.assertRedirects(np_resp, self.url)
+        self.assertEqual(Ticket.objects.count(), 0)
+
+        # Empty full_name falls back to email in user_name_snapshot; name is normalized
+        self.client.force_login(self.user)
+        ok_resp = self.client.post(self.url, self.valid_payload)
+        self.assertRedirects(ok_resp, self.url, fetch_redirect_response=False)
+        ticket = Ticket.objects.get()
+        self.assertEqual(ticket.user_name_snapshot, self.user.email)
+        self.assertEqual(ticket.name, "امنه سالم")
+
+    def test_ticket_admin_user_link_and_views(self):
+        ticket_admin = admin.site._registry[Ticket]
+        with_user = Ticket.objects.create(
+            user=self.user,
+            name="عميل مرتبط",
+            phone="0501112222",
+            subject="موضوع 1",
+            details="تفاصيل 1",
+        )
+        without_user = Ticket.objects.create(
+            user=None,
+            name="عميل بدون حساب",
+            phone="0503334444",
+            subject="موضوع 2",
+            details="تفاصيل 2",
+        )
+        self.assertEqual(ticket_admin.user_link(with_user), self.user.email)
+        self.assertEqual(ticket_admin.user_link(without_user), "-")
+        self.assertIn("user_link", ticket_admin.list_display)
+        self.assertEqual(ticket_admin.list_editable, ("status", "assigned_to"))
+        self.assertEqual(ticket_admin.autocomplete_fields, ("user", "assigned_to"))
+
+        superuser = User.objects.create_superuser(
+            email="support-admin@example.com", password="secret", full_name="مدير"
+        )
+        self.client.force_login(superuser)
+        self.assertEqual(
+            self.client.get(reverse("admin:support_ticket_changelist")).status_code, 200
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("admin:support_ticket_change", args=[with_user.pk])
+            ).status_code,
+            200,
+        )
