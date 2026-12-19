@@ -234,6 +234,45 @@ class ImageKitStorageTests(SimpleTestCase):
         with self.assertRaises(NotImplementedError):
             self.storage.open("products/uuid.jpg")
 
+    def test_split_name_normalizes_backslashes_and_leading_slashes(self):
+        self.assertEqual(
+            self.storage._split_name(r"\\products\sub\img.jpg"),
+            ("/products/sub", "img.jpg"),
+        )
+        self.assertEqual(self.storage._split_name("/root.jpg"), ("", "root.jpg"))
+
+    @patch("catalog.imagekit_storage.requests.post")
+    def test_save_fallback_when_payload_missing_filepath_and_name(self, mock_post):
+        mock_post.return_value = _mock_response(200, json_data={})
+        upload = _make_image_file(name="fallback.png")
+        stored = self.storage._save("products/fallback.png", upload)
+        self.assertEqual(stored, "products/fallback.png")
+
+    @patch("catalog.imagekit_storage.requests.post")
+    def test_save_uses_returned_name_with_slash_directly(self, mock_post):
+        mock_post.return_value = _mock_response(
+            200, json_data={"name": "custom/item.png"}
+        )
+        upload = _make_image_file(name="item.png")
+        stored = self.storage._save("products/item.png", upload)
+        self.assertEqual(stored, "custom/item.png")
+
+    @override_settings(IMAGEKIT_PRIVATE_KEY="", IMAGEKIT_URL_ENDPOINT="https://ik.imagekit.io/demo")
+    @patch("catalog.imagekit_storage.requests.get")
+    def test_log_error_response_without_private_key(self, mock_get):
+        storage = ImageKitStorage()
+        mock_get.return_value = _mock_response(500, text="Server failed")
+        with self.assertLogs("catalog.imagekit_storage", level="ERROR") as logs:
+            self.assertIsNone(storage._find("products/x.jpg"))
+        self.assertIn("Server failed", "\n".join(logs.output))
+
+    @patch("catalog.imagekit_storage.requests.delete")
+    @patch("catalog.imagekit_storage.requests.get")
+    def test_delete_noop_when_file_id_missing_in_item(self, mock_get, mock_delete):
+        mock_get.return_value = _mock_response(200, json_data=[{"name": "no-id.jpg"}])
+        self.storage.delete("products/no-id.jpg")
+        mock_delete.assert_not_called()
+
 
 class ImageValidationTests(SimpleTestCase):
     def test_valid_jpeg_png_webp_pass_and_seek_zero(self):
@@ -289,6 +328,35 @@ class ImageValidationTests(SimpleTestCase):
         )
         with self.assertRaises(ValidationError):
             _validate_image(upload)
+
+    def test_get_image_dimensions_exception_rejected(self):
+        upload = _make_image_file(name="boom.png")
+        with (
+            patch(
+                "catalog.image_storage.get_image_dimensions",
+                side_effect=OSError("decoder crash"),
+            ),
+            self.assertRaises(ValidationError),
+        ):
+            _validate_image(upload)
+
+    def test_get_image_dimensions_none_rejected(self):
+        upload = _make_image_file(name="nodims.png")
+        with (
+            patch(
+                "catalog.image_storage.get_image_dimensions",
+                return_value=(None, None),
+            ),
+            self.assertRaises(ValidationError),
+        ):
+            _validate_image(upload)
+
+    def test_unknown_content_type_falls_through_to_pillow_check(self):
+        upload = _make_image_file(
+            name="ok.png", size=(200, 200), fmt="PNG", content_type="application/octet-stream"
+        )
+        _validate_image(upload)
+        self.assertEqual(upload.tell(), 0)
 
 
 class DurableStorageTests(SimpleTestCase):
@@ -426,4 +494,15 @@ class ImageStorageOperationsTests(TestCase):
 
         # Same old_name and new_name is a no-op
         _cleanup_old_image("categorys/same.png", "categorys/same.png", Category)
+        mock_delete.assert_not_called()
+
+        # Empty old_name is a no-op
+        _cleanup_old_image("", None, Category)
+        mock_delete.assert_not_called()
+
+        # Instance with empty image field is a no-op
+        cat_empty = Category.objects.create(
+            name_ar="بلا صورة", slug="empty-img", image=""
+        )
+        handle_image_deletion(cat_empty)
         mock_delete.assert_not_called()

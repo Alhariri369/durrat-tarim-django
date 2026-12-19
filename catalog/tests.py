@@ -2,13 +2,16 @@ import decimal
 import io
 import tempfile
 from datetime import timedelta
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from allauth.account.models import EmailAddress
+from django.contrib.messages import get_messages
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
-from django.test import Client, TestCase, override_settings
+from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -23,8 +26,15 @@ from .models import (
     Product,
     ProductImage,
     StoreSettings,
+    _unique_filename,
 )
-from .views import PRODUCTS_PER_PAGE, _public_products
+from .views import (
+    PRODUCTS_PER_PAGE,
+    _og_image_for,
+    _public_products,
+    _safe_return_url,
+    _wants_json,
+)
 from .whatsapp import MAX_FAVORITES_PER_MESSAGE, product_whatsapp_clicked
 
 
@@ -760,3 +770,269 @@ class ProductGalleryAndFeaturedBannerTests(_LocalMediaTestCase):
         self.assertNotIn("عنوان لن يظهر", html)
         self.assertNotIn(hidden_banner.banner_image.url, html)
         self.assertNotIn("بانر مخفي تماماً", html)
+
+
+class ModelAndViewCoverageEdgeTests(_LocalMediaTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.category = Category.objects.create(
+            name_ar="أوشحة",
+            slug="scarves-edge",
+            image=_fake_image("scarf-cat.jpg"),
+        )
+        cls.product = Product.objects.create(
+            name_ar="شال أبيض فاخر",
+            slug="white-shawl",
+            category=cls.category,
+            price_sar=decimal.Decimal("75.00"),
+            image=_fake_image("shawl.jpg"),
+        )
+        cls.user = User.objects.create_user(
+            email="edge-verified@example.com", password="Edge-Password-9514"
+        )
+        EmailAddress.objects.create(
+            user=cls.user, email=cls.user.email, verified=True, primary=True
+        )
+
+    def test_model_str_urls_unique_filename_and_featured_properties(self):
+        fname = _unique_filename(self.product, "Photo.JPG")
+        self.assertTrue(fname.startswith("products/"))
+        self.assertTrue(fname.endswith(".jpg"))
+
+        self.assertEqual(
+            self.product.get_absolute_url(),
+            reverse("product-detail", args=[self.product.pk]),
+        )
+        self.assertEqual(str(self.product), "شال أبيض فاخر")
+
+        pi = ProductImage.objects.create(
+            product=self.product,
+            image=_fake_image("pi-str.jpg"),
+            display_order=3,
+        )
+        self.assertEqual(str(pi), "صورة: شال أبيض فاخر (#3)")
+
+        fav = Favorite.objects.create(user=self.user, product=self.product)
+        self.assertIn("شال أبيض فاخر", str(fav))
+
+        self.assertEqual(str(StoreSettings.get_current()), "إعدادات المتجر")
+
+        # FeaturedProduct properties & __str__
+        unsaved_banner = FeaturedProduct(slide_type=FeaturedProduct.SlideType.BANNER)
+        self.assertEqual(str(unsaved_banner), "بانر: #جديد")
+        self.assertFalse(unsaved_banner.is_external_link)
+        self.assertTrue(unsaved_banner.is_visible_on_storefront)
+
+        ext_banner = FeaturedProduct(
+            slide_type=FeaturedProduct.SlideType.BANNER,
+            banner_image=_fake_image("ext.jpg"),
+            link_url="  https://example.com/promo  ",
+            headline_ar="عرض",
+            is_hidden=True,
+        )
+        ext_banner.clean()
+        self.assertEqual(ext_banner.link_url, "https://example.com/promo")
+        self.assertTrue(ext_banner.is_external_link)
+        self.assertFalse(ext_banner.is_visible_on_storefront)
+        self.assertEqual(str(ext_banner), "بانر: عرض")
+
+        # Product slide missing product raises ValidationError; with link_url clears it
+        bad_prod_slide = FeaturedProduct(slide_type=FeaturedProduct.SlideType.PRODUCT)
+        with self.assertRaises(ValidationError):
+            bad_prod_slide.clean()
+
+        ok_prod_slide = FeaturedProduct(
+            slide_type=FeaturedProduct.SlideType.PRODUCT,
+            product=self.product,
+            link_url="/should-be-cleared/",
+        )
+        ok_prod_slide.clean()
+        self.assertEqual(ok_prod_slide.link_url, "")
+
+        # Banner with whitespace/control char in relative URL raises ValidationError
+        for bad_link in ("/bad path/", "/bad\npath", "//evil.example.com", "ftp://x.com"):
+            with self.subTest(bad_link=bad_link):
+                b = FeaturedProduct(
+                    slide_type=FeaturedProduct.SlideType.BANNER,
+                    banner_image=_fake_image("bad-b.jpg"),
+                    link_url=bad_link,
+                )
+                with self.assertRaises(ValidationError):
+                    b.clean()
+
+    def test_view_helpers_og_image_safe_return_url_and_wants_json(self):
+        rf = RequestFactory()
+        req = rf.get("/", HTTP_HOST="localhost")
+
+        self.assertEqual(_og_image_for(req, None), "")
+
+        ik_plain = type("Img", (), {"url": "https://ik.imagekit.io/demo/p.jpg"})()
+        self.assertEqual(
+            _og_image_for(req, ik_plain),
+            "https://ik.imagekit.io/demo/p.jpg?tr=w-1200,h-630,fo-auto,f-jpg,q-85",
+        )
+        ik_with_q = type("Img", (), {"url": "https://ik.imagekit.io/demo/p.jpg?v=1"})()
+        self.assertEqual(
+            _og_image_for(req, ik_with_q),
+            "https://ik.imagekit.io/demo/p.jpg?v=1",
+        )
+        local_img = type("Img", (), {"url": "/media/p.jpg"})()
+        self.assertEqual(
+            _og_image_for(req, local_img), "http://localhost/media/p.jpg"
+        )
+
+        evil_req = rf.post("/", {"next": "https://evil.example.com/phish"}, HTTP_HOST="localhost")
+        self.assertEqual(_safe_return_url(evil_req), reverse("home"))
+
+        good_req = rf.get("/?next=/products/", HTTP_HOST="localhost")
+        self.assertEqual(_safe_return_url(good_req), "/products/")
+
+        self.assertTrue(_wants_json(rf.get("/", HTTP_ACCEPT="application/json")))
+        self.assertTrue(_wants_json(rf.get("/", HTTP_X_REQUESTED_WITH="XMLHttpRequest")))
+        self.assertFalse(_wants_json(rf.get("/", HTTP_ACCEPT="text/html")))
+
+    def test_health_endpoint_and_empty_home_hero(self):
+        health_resp = self.client.get(reverse("health"))
+        self.assertEqual(health_resp.status_code, 200)
+        self.assertEqual(
+            health_resp.json(), {"status": "online", "store": "durrat_tarim"}
+        )
+
+        home_resp = self.client.get(reverse("home"))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertEqual(home_resp.context["hero"], "catalog/partials/empty_hero.html")
+
+    def test_all_products_and_category_pagination_suffix_and_arabic_search(self):
+        for i in range(PRODUCTS_PER_PAGE + 1):
+            Product.objects.create(
+                name_ar=f"قطعة رقم {i}",
+                slug=f"page-item-{i}",
+                category=self.category,
+                price_sar=decimal.Decimal("20.00"),
+                image=_fake_image(f"pg-{i}.jpg"),
+            )
+
+        all_p2 = self.client.get(reverse("product-list"), {"page": 2})
+        self.assertEqual(all_p2.status_code, 200)
+        self.assertIn("صفحة 2", all_p2.context["page_title"])
+        self.assertTrue(all_p2.context["is_catalog_index"])
+
+        cat_p2 = self.client.get(
+            reverse("product-type", args=[self.category.slug]), {"page": 2}
+        )
+        self.assertEqual(cat_p2.status_code, 200)
+        self.assertIn("صفحة 2", cat_p2.context["page_title"])
+
+        # Reverse Arabic normalization: query with hamza ("أبيض") matches stored "ابيض"
+        plain_prod = Product.objects.create(
+            name_ar="وشاح ابيض سادة",
+            slug="plain-white-scarf",
+            category=self.category,
+            price_sar=decimal.Decimal("30.00"),
+            image=_fake_image("plain-white.jpg"),
+        )
+        norm_resp = self.client.get(reverse("product-search"), {"q": "أبيض"})
+        self.assertEqual(norm_resp.status_code, 200)
+        self.assertContains(norm_resp, "شال أبيض فاخر")
+        self.assertContains(norm_resp, plain_prod.name_ar)
+
+        # Empty search sets canonical_url to product-list
+        empty_resp = self.client.get(reverse("product-search"))
+        self.assertIn(reverse("product-list"), empty_resp.context["canonical_url"])
+
+    def test_product_detail_fallback_description_and_alt_text(self):
+        ProductImage.objects.create(
+            product=self.product,
+            image=_fake_image("no-alt.jpg"),
+            alt_text="",
+            display_order=1,
+        )
+        resp = self.client.get(reverse("product-detail", args=[self.product.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("اطلبي عبر واتساب", resp.context["meta_description"])
+        self.assertEqual(len(resp.context["gallery_images"]), 2)
+        self.assertIn("صورة 2", resp.context["gallery_images"][1]["alt"])
+
+    def test_home_featured_product_favorite_annotation_and_slide_attrs(self):
+        p2 = Product.objects.create(
+            name_ar="شال ثان",
+            slug="second-shawl",
+            category=self.category,
+            price_sar=decimal.Decimal("80.00"),
+            image=_fake_image("shawl2.jpg"),
+        )
+        Favorite.objects.create(user=self.user, product=self.product)
+        FeaturedProduct.objects.create(product=self.product, display_order=1)
+        FeaturedProduct.objects.create(product=p2, display_order=2)
+
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("home"))
+        self.assertEqual(resp.status_code, 200)
+        featured = resp.context["featured"]
+        self.assertEqual(len(featured), 2)
+        self.assertTrue(featured[0].product.is_favorite)
+        self.assertEqual(featured[0].product.favorite_count, 1)
+        self.assertEqual(featured[0].aria_hidden, "false")
+        self.assertEqual(featured[1].aria_hidden, "true")
+        self.assertEqual(featured[1].hidden, "hidden")
+
+    def test_favorite_duplicate_missing_and_whatsapp_error_branches(self):
+        self.client.force_login(self.user)
+        add_url = reverse("favorite-add", args=[self.product.pk])
+        rem_url = reverse("favorite-remove", args=[self.product.pk])
+        wa_url = reverse("favorites-whatsapp")
+
+        # Duplicate add (HTML + JSON)
+        self.client.post(add_url)
+        dup_html = self.client.post(add_url)
+        self.assertIn(
+            "المنتج موجود في المفضلة بالفعل.",
+            [str(m) for m in get_messages(dup_html.wsgi_request)],
+        )
+        dup_json = self.client.post(add_url, HTTP_ACCEPT="application/json").json()
+        self.assertEqual(dup_json["message"], "المنتج موجود في المفضلة بالفعل.")
+
+        # Remove twice (HTML + JSON for missing)
+        self.client.post(rem_url)
+        miss_html = self.client.post(rem_url)
+        self.assertIn(
+            "المنتج غير موجود في المفضلة.",
+            [str(m) for m in get_messages(miss_html.wsgi_request)],
+        )
+        miss_json = self.client.post(rem_url, HTTP_ACCEPT="application/json").json()
+        self.assertEqual(miss_json["message"], "المنتج غير موجود في المفضلة.")
+
+        # favorites_whatsapp rejects GET, invalid/empty selection, and empty message
+        self.assertEqual(self.client.get(wa_url).status_code, 405)
+
+        empty_resp = self.client.post(wa_url, {"products": ["not-an-int", "999999"]})
+        self.assertEqual(empty_resp.status_code, 302)
+        self.assertEqual(empty_resp["Location"], reverse("favorites"))
+        self.assertIn(
+            "اختاري منتجا واحدا على الأقل من مفضلتك.",
+            [str(m) for m in get_messages(empty_resp.wsgi_request)],
+        )
+
+        Favorite.objects.create(user=self.user, product=self.product)
+        with patch("catalog.views.favorites_message", return_value=("", 0)):
+            cap_resp = self.client.post(wa_url, {"products": [str(self.product.pk)]})
+        self.assertEqual(cap_resp.status_code, 302)
+        self.assertEqual(cap_resp["Location"], reverse("favorites"))
+        self.assertIn(
+            "تعذر إنشاء رسالة ضمن الحد المسموح.",
+            [str(m) for m in get_messages(cap_resp.wsgi_request)],
+        )
+
+        # Anonymous favorites_whatsapp, remove_favorite, and favorites redirect to login
+        self.client.logout()
+        anon_wa = self.client.post(wa_url, {"products": [str(self.product.pk)]})
+        self.assertEqual(anon_wa.status_code, 302)
+        self.assertIn(reverse("account_login"), anon_wa["Location"])
+
+        anon_rem = self.client.post(rem_url)
+        self.assertEqual(anon_rem.status_code, 302)
+        self.assertIn(reverse("account_login"), anon_rem["Location"])
+
+        anon_favs = self.client.get(reverse("favorites"))
+        self.assertEqual(anon_favs.status_code, 302)
+        self.assertIn(reverse("account_login"), anon_favs["Location"])

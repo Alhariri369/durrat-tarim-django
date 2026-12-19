@@ -3,6 +3,7 @@ import io
 import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.admin import SimpleListFilter
@@ -326,6 +327,90 @@ class CategoryHierarchyModelTests(_LocalMediaTestCase):
         empty_leaf_pk = empty_leaf.pk
         empty_leaf.delete()
         self.assertFalse(Category.objects.filter(pk=empty_leaf_pk).exists())
+
+    def test_get_absolute_url_and_annotated_is_leaf(self):
+        self.assertEqual(
+            self.leaf.get_absolute_url(),
+            reverse("product-type", args=[self.leaf.slug]),
+        )
+        self.root._children_count = 0
+        self.assertTrue(self.root.is_leaf)
+        self.root._children_count = 2
+        self.assertFalse(self.root.is_leaf)
+        del self.root._children_count
+
+    def test_cycle_and_missing_parent_safety_in_model_helpers(self):
+        # Empty queryset returns []
+        self.assertEqual(
+            Category.tree_ordered_categories(Category.objects.none()), []
+        )
+
+        # Subset queryset with missing parent triggers dfs_ids branch
+        ordered_sub = Category.tree_ordered_categories(
+            Category.objects.filter(pk__in=[self.sub.pk, self.leaf.pk])
+        )
+        self.assertEqual([c.pk for c in ordered_sub], [self.sub.pk, self.leaf.pk])
+
+        # Build a corrupted DB cycle (bypassing clean()) to test cycle guards
+        c1 = Category.objects.create(
+            name_ar="حلقة ١", slug="db-cycle-1", image=_fake_image("c1.jpg")
+        )
+        c2 = Category.objects.create(
+            name_ar="حلقة ٢",
+            slug="db-cycle-2",
+            parent=c1,
+            image=_fake_image("c2.jpg"),
+        )
+        Category.objects.filter(pk=c1.pk).update(parent_id=c2.pk)
+        c1.refresh_from_db()
+
+        # get_ancestors terminates instead of looping infinitely
+        ancestors = c1.get_ancestors()
+        self.assertEqual([a.pk for a in ancestors], [c2.pk])
+
+        # active_category_ids marks cyclic nodes as inactive (False)
+        active = Category.active_category_ids()
+        self.assertNotIn(c1.pk, active)
+        self.assertNotIn(c2.pk, active)
+
+        # tree_ordered_categories includes cyclic nodes without hanging (both branches)
+        all_ordered = Category.tree_ordered_categories()
+        all_ids = {c.pk for c in all_ordered}
+        self.assertIn(c1.pk, all_ids)
+        self.assertIn(c2.pk, all_ids)
+
+        partial_ordered = Category.tree_ordered_categories(
+            Category.objects.filter(pk__in=[c1.pk, c2.pk, self.leaf.pk])
+        )
+        partial_ids = {c.pk for c in partial_ordered}
+        self.assertEqual(partial_ids, {c1.pk, c2.pk, self.leaf.pk})
+
+        # clean() terminates cleanly when walking a pre-existing DB cycle not containing self
+        new_node = Category.objects.create(
+            name_ar="تابع", slug="db-cycle-child", image=_fake_image("cc.jpg")
+        )
+        new_node.parent_id = c1.pk
+        new_node.clean()  # should not hang or raise
+
+        # Unsaved self-parent check via fields_cache
+        unsaved_self = Category(name_ar="ذاتي", slug="unsaved-self")
+        unsaved_self._state.fields_cache["parent"] = unsaved_self
+        with self.assertRaises(ValidationError):
+            unsaved_self.clean()
+
+        # Saved self-parent check via parent_id == pk (bypassing fields_cache)
+        self_id_cat = Category(pk=c1.pk, parent_id=c1.pk, name_ar="نفسه", slug="self-id")
+        with self.assertRaises(ValidationError):
+            self_id_cat.clean()
+
+        # Unlink cycle so teardown/delete stays clean
+        Category.objects.filter(pk=c1.pk).update(parent_id=None)
+
+    def test_active_category_ids_handles_dangling_parent_id(self):
+        # Simulate missing parent row via values_list patch
+        fake_rows = [(999, 888, True)]
+        with patch.object(Category.objects, "values_list", return_value=fake_rows):
+            self.assertEqual(Category.active_category_ids(), set())
 
 
 # ---------------------------------------------------------------------------

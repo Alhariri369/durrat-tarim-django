@@ -6,15 +6,36 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 import requests
+from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
+from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
-from django.urls import reverse
+from django.test import RequestFactory, TestCase, override_settings
+from django.urls import ResolverMatch, reverse
 from PIL import Image
 
-from catalog.admin import IMAGE_UPLOAD_ERROR_MESSAGE
+from catalog.admin import (
+    IMAGE_UPLOAD_ERROR_MESSAGE,
+    CategoryAdmin,
+    CategoryFolderChoiceField,
+    CategoryNodeTypeFilter,
+    FeaturedProductAdmin,
+    FeaturedVisibilityFilter,
+    HexColorPickerWidget,
+    ImageUploadError,
+    ParentCategoryFilter,
+    ProductAdmin,
+    ProductCategoryFilter,
+    StoreSettingsAdmin,
+    _case_from_int_map,
+    _color_swatch,
+    _get_category_tree_metadata,
+    _get_descendant_ids,
+    _image_preview,
+)
+from catalog.currency import invalidate_rate_cache
 from catalog.models import Category, FeaturedProduct, Product, ProductImage, StoreSettings
 from support.models import Ticket
 
@@ -1116,3 +1137,367 @@ class TicketAdminTests(_AdminTestBase):
         del_resp = self.client.post(del_url, {"post": "yes"})
         self.assertEqual(del_resp.status_code, 302)
         self.assertFalse(Ticket.objects.filter(pk=ticket.pk).exists())
+
+
+class AdminHelpersAndEdgeBranchesTests(_AdminTestBase):
+    def setUp(self):
+        super().setUp()
+        self.site = AdminSite()
+        self.rf = RequestFactory()
+        self.root = Category.objects.create(
+            name_ar="رئيسي",
+            name_en="Root",
+            slug="adm-root",
+            image=_make_image_file("adm-root.png"),
+            display_order=1,
+        )
+        self.sub = Category.objects.create(
+            name_ar="فرعي",
+            name_en="",
+            slug="adm-sub",
+            parent=self.root,
+            image=_make_image_file("adm-sub.png"),
+            display_order=1,
+        )
+        self.leaf = Category.objects.create(
+            name_ar="نهائي",
+            name_en="Leaf",
+            slug="adm-leaf",
+            parent=self.sub,
+            image=_make_image_file("adm-leaf.png"),
+            display_order=1,
+        )
+        self.product = Product.objects.create(
+            name_ar="منتج أدمن",
+            name_en="Admin Product",
+            slug="adm-product",
+            category=self.leaf,
+            price_sar=Decimal("100.00"),
+            image=_make_image_file("adm-prod.png"),
+        )
+
+    def test_image_preview_and_color_swatch_edge_cases(self):
+        self.assertEqual(_image_preview(Product()), "-")
+        self.assertEqual(_color_swatch(""), "-")
+        self.assertIn("#30669c", str(_color_swatch("#30669c")))
+
+        broken = MagicMock()
+        broken_field = MagicMock()
+        broken_field.name = "x.png"
+        type(broken_field).url = property(lambda _self: (_ for _ in ()).throw(ValueError("no url")))
+        broken.image = broken_field
+        self.assertEqual(_image_preview(broken), "—")
+
+    def test_category_tree_metadata_cycle_fallback_and_case_helper(self):
+        # Empty mapping returns Value(default_value)
+        expr = _case_from_int_map({}, default_value=7)
+        self.assertEqual(expr.value, 7)
+
+        # Cycle safety in _get_category_tree_metadata & _get_descendant_ids
+        c1 = Category.objects.create(
+            name_ar="ح1", slug="adm-cyc-1", image=_make_image_file("ac1.png")
+        )
+        c2 = Category.objects.create(
+            name_ar="ح2", slug="adm-cyc-2", parent=c1, image=_make_image_file("ac2.png")
+        )
+        Category.objects.filter(pk=c1.pk).update(parent_id=c2.pk)
+        try:
+            order_map, depth_map, path_map = _get_category_tree_metadata()
+            self.assertIn(c1.pk, order_map)
+            self.assertIn(c2.pk, order_map)
+            self.assertIn(c1.pk, path_map)
+            self.assertEqual(depth_map[self.leaf.pk], 2)
+            self.assertEqual(_get_descendant_ids(c1.pk), {c1.pk, c2.pk})
+        finally:
+            Category.objects.filter(pk=c1.pk).update(parent_id=None)
+
+    def test_category_folder_choice_field_fallback_to_full_path(self):
+        field = CategoryFolderChoiceField(queryset=Category.objects.all(), path_map={})
+        self.assertEqual(field.label_from_instance(self.leaf), f"📁 {self.leaf.full_path}")
+
+    def test_admin_list_filters_cover_all_branches(self):
+        cat_admin = CategoryAdmin(Category, self.site)
+        prod_admin = ProductAdmin(Product, self.site)
+        feat_admin = FeaturedProductAdmin(FeaturedProduct, self.site)
+
+        # CategoryNodeTypeFilter unknown value returns full queryset
+        req = self.rf.get("/")
+        flt = CategoryNodeTypeFilter(req, {"node_type": ["unknown"]}, Category, cat_admin)
+        self.assertEqual(flt.queryset(req, Category.objects.all()).count(), 3)
+
+        # ParentCategoryFilter lookups & queryset branches
+        pf_all = ParentCategoryFilter(req, {}, Category, cat_admin)
+        keys = [k for k, _ in pf_all.lookups(req, cat_admin)]
+        self.assertIn("root", keys)
+        self.assertIn(str(self.root.pk), keys)
+        self.assertEqual(pf_all.queryset(req, Category.objects.all()).count(), 3)
+
+        pf_root = ParentCategoryFilter(req, {"parent": ["root"]}, Category, cat_admin)
+        self.assertEqual(list(pf_root.queryset(req, Category.objects.all())), [self.root])
+
+        pf_sub = ParentCategoryFilter(req, {"parent": [str(self.root.pk)]}, Category, cat_admin)
+        self.assertEqual(list(pf_sub.queryset(req, Category.objects.all())), [self.sub])
+
+        pf_bad = ParentCategoryFilter(req, {"parent": ["not-an-int"]}, Category, cat_admin)
+        self.assertEqual(pf_bad.queryset(req, Category.objects.all()).count(), 0)
+
+        # ProductCategoryFilter lookups & queryset branches
+        pcf = ProductCategoryFilter(req, {}, Product, prod_admin)
+        pcf_lookups = dict(pcf.lookups(req, prod_admin))
+        self.assertTrue(pcf_lookups[str(self.root.pk)].startswith("📁"))
+        self.assertTrue(pcf_lookups[str(self.leaf.pk)].startswith("📄"))
+        self.assertEqual(pcf.queryset(req, Product.objects.all()).count(), 1)
+
+        pcf_root = ProductCategoryFilter(
+            req, {"category": [str(self.root.pk)]}, Product, prod_admin
+        )
+        self.assertEqual(list(pcf_root.queryset(req, Product.objects.all())), [self.product])
+
+        pcf_bad = ProductCategoryFilter(
+            req, {"category": ["invalid"]}, Product, prod_admin
+        )
+        self.assertEqual(pcf_bad.queryset(req, Product.objects.all()).count(), 0)
+
+        # FeaturedVisibilityFilter empty value returns all
+        fvf = FeaturedVisibilityFilter(req, {}, FeaturedProduct, feat_admin)
+        self.assertEqual(fvf.queryset(req, FeaturedProduct.objects.all()).count(), 0)
+
+    def test_category_admin_display_methods_and_helpers_unannotated(self):
+        cat_admin = CategoryAdmin(Category, self.site)
+
+        # _get_current_object_id via resolver_match (valid and invalid)
+        req_valid = self.rf.get("/")
+        req_valid.resolver_match = ResolverMatch(
+            func=lambda: None, args=(), kwargs={"object_id": str(self.root.pk)}
+        )
+        self.assertEqual(cat_admin._get_current_object_id(req_valid), self.root.pk)
+
+        req_bad = self.rf.get("/")
+        req_bad.resolver_match = ResolverMatch(
+            func=lambda: None, args=(), kwargs={"object_id": "abc"}
+        )
+        self.assertIsNone(cat_admin._get_current_object_id(req_bad))
+        self.assertIsNone(cat_admin._get_current_object_id(self.rf.get("/")))
+
+        # get_form restores previous _current_category_obj
+        req_nested = self.rf.get("/")
+        req_nested.user = self.admin_user
+        req_nested._current_category_obj = self.root
+        cat_admin.get_form(req_nested, obj=self.sub, change=True)
+        self.assertEqual(req_nested._current_category_obj, self.root)
+
+        # get_search_results filters to leaves for Product.category autocomplete
+        req_ac = self.rf.get("/", {"model_name": "product", "field_name": "category"})
+        qs, _ = cat_admin.get_search_results(req_ac, Category.objects.all(), "")
+        self.assertEqual(list(qs), [self.leaf])
+
+        # Unannotated display methods
+        self.assertIn("📁", str(cat_admin.tree_name(self.root)))
+        self.assertIn("↳", str(cat_admin.tree_name(self.sub)))
+        self.assertIn("مجلد رئيسي", str(cat_admin.node_type_badge(self.root)))
+        self.assertIn("مجلد فرعي", str(cat_admin.node_type_badge(self.sub)))
+        self.assertIn("تصنيف نهائي", str(cat_admin.node_type_badge(self.leaf)))
+        self.assertIn("?parent=", str(cat_admin.children_count(self.root)))
+        self.assertNotIn("?parent=", str(cat_admin.children_count(self.leaf)))
+        self.assertIn("?category=", str(cat_admin.products_count(self.leaf)))
+        self.assertNotIn("?category=", str(cat_admin.products_count(self.root)))
+
+    def test_product_admin_category_path_and_bulk_delete_cleans_child_images(self):
+        prod_admin = ProductAdmin(Product, self.site)
+        self.assertEqual(prod_admin.category_path(Product()), "-")
+        self.assertIn(self.leaf.full_path, prod_admin.category_path(self.product))
+
+        extra = ProductImage.objects.create(
+            product=self.product,
+            image=_make_image_file("child-bulk.png"),
+            display_order=1,
+        )
+        child_name = extra.image.name
+        main_name = self.product.image.name
+        self.assertTrue(default_storage.exists(child_name))
+
+        req = self.rf.post("/")
+        req.user = self.admin_user
+        prod_admin.delete_queryset(req, Product.objects.filter(pk=self.product.pk))
+        self.assertFalse(default_storage.exists(main_name))
+        self.assertFalse(default_storage.exists(child_name))
+
+    def test_safe_upload_mixin_durable_storage_failure_and_empty_image_delete(self):
+        cat_admin = CategoryAdmin(Category, self.site)
+        req = self.rf.post("/")
+        req.user = self.admin_user
+        form = MagicMock()
+        form.cleaned_data = {"image": _make_image_file("upload.png")}
+        form.changed_data = ["image"]
+        obj = Category(name_ar="اختبار", slug="durable-fail")
+
+        with (
+            patch(
+                "catalog.admin._require_durable_storage",
+                side_effect=RuntimeError("tmp not allowed"),
+            ),
+            self.assertLogs("catalog.admin", level="ERROR"),
+            self.assertRaises(ImageUploadError),
+        ):
+            cat_admin.save_model(req, obj, form, change=False)
+
+        # delete_model & delete_queryset with empty image skip cleanup cleanly
+        empty_cat = Category.objects.create(
+            name_ar="بلا صورة", slug="empty-del-cat", image=""
+        )
+        with patch("catalog.admin._cleanup_old_image") as mock_cleanup:
+            cat_admin.delete_model(req, empty_cat)
+            mock_cleanup.assert_not_called()
+
+        empty_cat2 = Category.objects.create(
+            name_ar="بلا صورة 2", slug="empty-del-cat-2", image=""
+        )
+        with patch("catalog.admin._cleanup_old_image") as mock_cleanup:
+            cat_admin.delete_queryset(req, Category.objects.filter(pk=empty_cat2.pk))
+            mock_cleanup.assert_not_called()
+
+        # ProductAdmin.save_formset handles durable storage RuntimeError
+        prod_admin = ProductAdmin(Product, self.site)
+        inline_form = MagicMock()
+        inline_form.cleaned_data = {"image": _make_image_file("inline.png"), "DELETE": False}
+        inline_form.instance = ProductImage(product=self.product)
+        inline_form.changed_data = ["image"]
+        formset = MagicMock()
+        formset.model = ProductImage
+        formset.forms = [inline_form]
+
+        with (
+            patch(
+                "catalog.admin._require_durable_storage",
+                side_effect=RuntimeError("tmp"),
+            ),
+            self.assertLogs("catalog.admin", level="ERROR"),
+            self.assertRaises(ImageUploadError),
+        ):
+            prod_admin.save_formset(req, MagicMock(), formset, change=True)
+
+        # ProductAdmin.save_formset wraps OSError during super().save_formset
+        with (
+            patch(
+                "django.contrib.admin.ModelAdmin.save_formset",
+                side_effect=OSError("disk error"),
+            ),
+            self.assertLogs("catalog.admin", level="ERROR"),
+            self.assertRaises(ImageUploadError),
+        ):
+            prod_admin.save_formset(req, MagicMock(), formset, change=True)
+
+        # ProductAdmin.save_formset passes through non-ProductImage formsets
+        other_formset = MagicMock()
+        other_formset.model = Category
+        with patch("django.contrib.admin.ModelAdmin.save_formset") as mock_super:
+            prod_admin.save_formset(req, MagicMock(), other_formset, change=False)
+            mock_super.assert_called_once()
+
+        # ProductAdmin.save_formset skips forms with empty cleaned_data
+        empty_inline = MagicMock()
+        empty_inline.cleaned_data = {}
+        formset_empty = MagicMock()
+        formset_empty.model = ProductImage
+        formset_empty.forms = [empty_inline]
+        with patch("django.contrib.admin.ModelAdmin.save_formset") as mock_super:
+            prod_admin.save_formset(req, MagicMock(), formset_empty, change=True)
+            mock_super.assert_called_once()
+
+        # changeform_view catches raw OSError and redirects with message
+        req_cf = self.rf.get("/admin/catalog/category/add/")
+        req_cf.user = self.admin_user
+        with (
+            patch(
+                "django.contrib.admin.ModelAdmin.changeform_view",
+                side_effect=OSError("storage gone"),
+            ),
+            patch.object(cat_admin, "message_user") as mock_msg,
+            self.assertLogs("catalog.admin", level="ERROR"),
+        ):
+            resp = cat_admin.changeform_view(req_cf)
+        self.assertEqual(resp.status_code, 302)
+        mock_msg.assert_called_once()
+
+        # formfield_for_foreignkey passes through unrelated FK fields
+        other_fk = MagicMock()
+        other_fk.name = "unrelated_fk"
+        with patch("django.contrib.admin.ModelAdmin.formfield_for_foreignkey", return_value="ok"):
+            self.assertEqual(cat_admin.formfield_for_foreignkey(other_fk, req), "ok")
+            self.assertEqual(prod_admin.formfield_for_foreignkey(other_fk, req), "ok")
+
+    def test_featured_product_admin_display_helpers(self):
+        feat_admin = FeaturedProductAdmin(FeaturedProduct, self.site)
+        prod_slide = FeaturedProduct.objects.create(
+            slide_type=FeaturedProduct.SlideType.PRODUCT,
+            product=self.product,
+        )
+        banner_link = FeaturedProduct.objects.create(
+            slide_type=FeaturedProduct.SlideType.BANNER,
+            banner_image=_make_image_file("b-link.png"),
+            link_url="/products/",
+            headline_ar="",
+            is_hidden=True,
+        )
+        banner_static = FeaturedProduct.objects.create(
+            slide_type=FeaturedProduct.SlideType.BANNER,
+            banner_image=_make_image_file("b-static.png"),
+            headline_ar="عنوان بانر",
+        )
+
+        self.assertEqual(feat_admin._slide_title(prod_slide), self.product.name_ar)
+        self.assertEqual(feat_admin._slide_title(banner_link), "بانر مخصص")
+        self.assertEqual(feat_admin._slide_title(banner_static), "عنوان بانر")
+
+        self.assertIn("<img", str(feat_admin._slide_image(prod_slide)))
+        self.assertIn("<img", str(feat_admin._slide_image(banner_link)))
+
+        self.assertIn("منتج", str(feat_admin._slide_type_badge(prod_slide)))
+        self.assertIn("بانر برابط", str(feat_admin._slide_type_badge(banner_link)))
+        self.assertIn("بانر ثابت", str(feat_admin._slide_type_badge(banner_static)))
+
+        self.assertIn("ظاهر", str(feat_admin._visibility_badge(prod_slide)))
+        self.assertIn("مخفي", str(feat_admin._visibility_badge(banner_link)))
+
+        self.assertEqual(feat_admin._product_preview(None), "-")
+        self.assertEqual(feat_admin._product_preview(banner_link), "-")
+        self.assertIn("<img", str(feat_admin._product_preview(prod_slide)))
+
+        self.assertEqual(feat_admin._banner_preview(None), "-")
+        self.assertEqual(feat_admin._banner_preview(prod_slide), "-")
+        self.assertIn("<img", str(feat_admin._banner_preview(banner_link)))
+
+    def test_hex_color_picker_widget_and_store_settings_admin_permissions(self):
+        widget = HexColorPickerWidget(attrs={"data-test": "1"})
+        html_valid = widget.render("light_color_primary", "#AbCdEf")
+        self.assertIn('type="color"', html_valid)
+        self.assertIn('value="#abcdef"', html_valid)
+        self.assertIn('data-test="1"', html_valid)
+
+        html_invalid = widget.render("light_color_primary", "not-hex")
+        self.assertIn('value="#000000"', html_invalid)
+
+        html_none = widget.render("light_color_primary", None)
+        self.assertIn('value="#000000"', html_none)
+
+        ss_admin = StoreSettingsAdmin(StoreSettings, self.site)
+        req = self.rf.get("/")
+        req.user = self.admin_user
+        StoreSettings.objects.all().delete()
+        self.assertTrue(ss_admin.has_add_permission(req))
+        self.assertFalse(ss_admin.has_delete_permission(req))
+
+        ss = StoreSettings.objects.create(sar_to_yer_rate=Decimal("410.00"))
+        self.assertFalse(ss_admin.has_add_permission(req))
+
+        # save_model invalidates both StoreSettings and currency rate caches
+        cache.set("store_settings_current", ss, timeout=3600)
+        cache.set("sar_to_yer_rate", Decimal("410.00"), timeout=3600)
+        ss_admin.save_model(req, ss, MagicMock(), change=True)
+        self.assertIsNone(cache.get("store_settings_current"))
+        self.assertIsNone(cache.get("sar_to_yer_rate"))
+        invalidate_rate_cache()
+
+        # _ColorPreviewAdminMixin returns "-" for unsaved object
+        self.assertEqual(ss_admin.light_color_preview(StoreSettings()), "-")
+        self.assertEqual(ss_admin.dark_color_preview(StoreSettings()), "-")
