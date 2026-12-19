@@ -616,6 +616,13 @@ class SitemapAndRobotsTests(TestCase):
         self.assertIn("# درة تريم (Durrat Tarim)", body)
         self.assertIn("http://durrattarim.com/sitemap.xml", body)
         self.assertIn("http://durrattarim.com/products/types/llms-bridal/", body)
+        self.assertIn("- Store Address:", body)
+        self.assertIn("Store map", body)
+        self.assertNotIn("Showroom", body)
+        self.assertIn(
+            "- Opening Hours: Saturday-Thursday 09:30-13:00 & 16:30-21:00, Friday 16:30-21:00 (Asia/Riyadh)",
+            body,
+        )
 
     @override_settings(INDEXNOW_KEY="abc123def456")
     def test_indexnow_key_txt_serves_configured_key_on_canonical_host_only(self):
@@ -973,6 +980,51 @@ class SeoMetadataAndSchemaTests(TestCase):
         self.assertEqual(store["address"]["addressCountry"], "YE")
         areas = {a["name"] for a in store["areaServed"]}
         self.assertEqual(areas, {"تريم", "سيئون", "وادي حضرموت", "اليمن"})
+        sat_thu = [
+            "Saturday",
+            "Sunday",
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+        ]
+        self.assertEqual(
+            store["openingHoursSpecification"],
+            [
+                {
+                    "@type": "OpeningHoursSpecification",
+                    "dayOfWeek": sat_thu,
+                    "opens": "09:30",
+                    "closes": "13:00",
+                },
+                {
+                    "@type": "OpeningHoursSpecification",
+                    "dayOfWeek": sat_thu,
+                    "opens": "16:30",
+                    "closes": "21:00",
+                },
+                {
+                    "@type": "OpeningHoursSpecification",
+                    "dayOfWeek": ["Friday"],
+                    "opens": "16:30",
+                    "closes": "21:00",
+                },
+            ],
+        )
+        home_html = home_resp.content.decode("utf-8")
+        self.assertIn("محل درة تريم", home_html)
+        self.assertNotIn("معرض", home_html)
+        self.assertIn(
+            "من السبت إلى الخميس (9:30 صباحاً – 1:00 ظهراً و 4:30 عصراً – 9:00 مساءً) والجمعة (4:30 عصراً – 9:00 مساءً)",
+            home_html,
+        )
+        detail_html = self.client.get(
+            reverse("product-detail", args=[self.products[0].pk]),
+            HTTP_HOST="durrattarim.com",
+        ).content.decode("utf-8")
+        self.assertIn("الاستلام من المحل في سوق الفتح بتريم", detail_html)
+        self.assertIn("نقداً في المحل", detail_html)
+        self.assertNotIn("معرض", detail_html)
 
         for url, expected_types in (
             (reverse("product-list"), {"ClothingStore", "WebSite", "CollectionPage", "BreadcrumbList"}),

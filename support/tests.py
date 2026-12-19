@@ -47,6 +47,16 @@ class SupportViewsTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("form", response.context)
+        html = response.content.decode("utf-8")
+        self.assertIn("مثال: أم عبدالله…", html)
+        self.assertNotIn("نورة العطاس", html)
+        self.assertIn("محلنا بسوق الفتح", html)
+        self.assertIn("موقع محل درة تريم على الخريطة", html)
+        self.assertNotIn("معرض", html)
+        self.assertIn("9:30 ص – 1:00 م", html)
+        self.assertIn("4:30 م – 9:00 م", html)
+        self.assertNotIn("9:00 ص – 9:30 م", html)
+        self.assertNotIn("4:00 م – 10:00 م", html)
 
     def test_anonymous_post_redirects_to_login_with_next(self):
         response = self.client.post(self.url, self.valid_payload)

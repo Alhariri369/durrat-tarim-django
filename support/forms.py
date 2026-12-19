@@ -28,7 +28,7 @@ class ContactForm(forms.Form):
         max_length=200,
         widget=forms.TextInput(
             attrs={
-                "placeholder": "مثال: نورة العطاس…",
+                "placeholder": "مثال: أم عبدالله…",
                 "autocomplete": "name",
                 "class": _INPUT_CLASSES,
             }
