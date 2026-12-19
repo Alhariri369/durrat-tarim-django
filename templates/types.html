@@ -23,7 +23,7 @@
     </nav>
 
     <!-- Editorial Header -->
-    <div class="mb-10 border-b border-secondary/10 pb-6">
+    <div class="mb-7 sm:mb-8">
         <p class="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary">
             <span class="h-px w-6 bg-gold" aria-hidden="true"></span>
             <span>مجموعات الأزياء</span>
@@ -37,57 +37,62 @@
     </div>
 
     <!-- Category Grid -->
-    <div class="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-3">
+    <div class="grid grid-cols-3 gap-2.5 sm:gap-4 md:grid-cols-4 lg:grid-cols-4">
         {% for category in categories %}
         <a
             href="{% url 'product-type' category.slug %}"
-            class="group atelier-card reveal stagger-{{ forloop.counter }} flex flex-col overflow-hidden transition-[border-color,box-shadow] duration-200 hover:border-primary/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            class="group atelier-card reveal stagger-{{ forloop.counter }} relative block aspect-4/5 overflow-hidden bg-background transition-[border-color,box-shadow] duration-200 hover:border-primary/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
-            <div class="img-zoom relative aspect-4/3 overflow-hidden bg-background">
-                {% if category.image %}
-                <img
-                    src="{{ category.image.url }}?tr=w-900,f-webp,q-80"
-                    alt="{{ category.name_ar }}"
-                    width="800"
-                    height="600"
-                    loading="lazy"
-                    onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
-                    class="h-full w-full object-cover"
-                />
-                {% else %}
-                <img
-                    src="{% static 'images/product-placeholder.svg' %}"
-                    alt="{{ category.name_ar }}"
-                    width="800"
-                    height="600"
-                    loading="lazy"
-                    class="h-full w-full object-cover"
-                />
-                {% endif %}
+            {% if category.image %}
+            <img
+                src="{{ category.image.url }}?tr=w-600,f-webp,q-80"
+                alt="{{ category.name_ar }}"
+                width="600"
+                height="750"
+                loading="lazy"
+                onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                class="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+            />
+            {% else %}
+            <img
+                src="{% static 'images/product-placeholder.svg' %}"
+                alt="{{ category.name_ar }}"
+                width="600"
+                height="750"
+                loading="lazy"
+                class="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+            />
+            {% endif %}
 
-                {% if category.subcategories_count %}
-                <span
-                    class="absolute top-3 end-3 rounded-md border border-secondary/10 bg-surface/92 px-2.5 py-1 text-xs font-bold text-primary tabular-nums backdrop-blur-xs"
-                >
-                    {{ category.subcategories_count }} تصنيف فرعي
-                </span>
-                {% elif category.products_count %}
-                <span
-                    class="absolute top-3 end-3 rounded-md border border-secondary/10 bg-surface/92 px-2.5 py-1 text-xs font-bold text-secondary tabular-nums backdrop-blur-xs"
-                >
-                    {{ category.products_count }} منتج
-                </span>
-                {% endif %}
-            </div>
+            <div
+                class="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-secondary/35 via-secondary/10 to-transparent"
+                aria-hidden="true"
+            ></div>
 
-            <div class="flex items-center justify-between gap-3 p-4 sm:p-5">
+            {% if category.subcategories_count %}
+            <span
+                class="absolute top-2 end-2 max-w-[calc(100%-1rem)] truncate rounded-md border border-secondary/10 bg-surface/88 px-1.5 py-0.5 text-[10px] font-bold text-primary tabular-nums backdrop-blur-xs sm:top-2.5 sm:end-2.5 sm:px-2 sm:py-1 sm:text-xs"
+            >
+                {{ category.subcategories_count }} تصنيف فرعي
+            </span>
+            {% elif category.products_count %}
+            <span
+                class="absolute top-2 end-2 max-w-[calc(100%-1rem)] truncate rounded-md border border-secondary/10 bg-surface/88 px-1.5 py-0.5 text-[10px] font-bold text-secondary tabular-nums backdrop-blur-xs sm:top-2.5 sm:end-2.5 sm:px-2 sm:py-1 sm:text-xs"
+            >
+                {{ category.products_count }} منتج
+            </span>
+            {% endif %}
+
+            <div
+                class="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1.5 border-t border-white/40 bg-surface/82 px-2.5 py-2 backdrop-blur-xs sm:px-3.5 sm:py-2.5"
+            >
                 <h2
-                    class="min-w-0 truncate text-base font-bold text-secondary transition-colors group-hover:text-primary sm:text-xl"
+                    class="min-w-0 truncate text-xs font-bold text-secondary transition-colors group-hover:text-primary sm:text-sm md:text-base"
                 >
                     {{ category.name_ar }}
                 </h2>
                 <span
-                    class="shrink-0 text-sm text-secondary/45 transition-colors group-hover:text-primary"
+                    class="hidden shrink-0 text-sm text-secondary/50 transition-colors group-hover:text-primary sm:inline"
                     aria-hidden="true"
                     >←</span
                 >
