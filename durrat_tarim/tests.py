@@ -784,7 +784,9 @@ def _tiny_image(name="seo.jpg"):
 class SeoMetadataAndSchemaTests(TestCase):
     @classmethod
     def setUpClass(cls):
-        cls._temp_media = tempfile.TemporaryDirectory()
+        temp_parent = Path(settings.BASE_DIR) / "uploads"
+        temp_parent.mkdir(parents=True, exist_ok=True)
+        cls._temp_media = tempfile.TemporaryDirectory(dir=temp_parent)
         cls._storage_override = override_settings(
             MEDIA_ROOT=cls._temp_media.name,
             STORAGES={

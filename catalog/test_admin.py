@@ -3,9 +3,11 @@
 import tempfile
 from decimal import Decimal
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import requests
+from django.conf import settings
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
@@ -78,7 +80,9 @@ class _AdminTestBase(TestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls._temp_dir = tempfile.TemporaryDirectory()
+        temp_parent = Path(settings.BASE_DIR) / "uploads"
+        temp_parent.mkdir(parents=True, exist_ok=True)
+        cls._temp_dir = tempfile.TemporaryDirectory(dir=temp_parent)
         cls._storage_override = override_settings(
             MEDIA_ROOT=cls._temp_dir.name,
             STORAGES={
