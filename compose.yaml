@@ -9,6 +9,8 @@ services:
       DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-False}
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
       REDIS_URL: ${REDIS_URL:-}
+    volumes:
+      - uploads_data:/app/uploads
     ports:
       - "${WEB_PORT:-8000}:8000"
     restart: unless-stopped
@@ -72,3 +74,4 @@ services:
 volumes:
   redis_data:
   postgres_data:
+  uploads_data:

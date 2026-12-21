@@ -110,11 +110,18 @@
                 </div>
 
                 <div>
-                    <label
-                        for="password"
-                        class="mb-1.5 block text-sm font-bold text-secondary"
-                        >كلمة المرور</label
-                    >
+                    <div class="mb-1.5 flex items-center justify-between gap-2">
+                        <label
+                            for="password"
+                            class="block text-sm font-bold text-secondary"
+                            >كلمة المرور</label
+                        >
+                        <a
+                            href="{% url 'account_reset_password' %}"
+                            class="text-xs font-bold text-primary transition-colors hover:text-secondary focus-visible:outline-none focus-visible:underline"
+                            >نسيتِ كلمة المرور؟</a
+                        >
+                    </div>
                     <input
                         type="password"
                         name="password"

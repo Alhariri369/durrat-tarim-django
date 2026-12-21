@@ -373,7 +373,20 @@ class DurableStorageTests(SimpleTestCase):
             _require_durable_storage()
 
     @override_settings(
-        DEBUG=False, MEDIA_ROOT="/tmp/uploads", IMAGEKIT_PRIVATE_KEY="private_ok"
+        DEBUG=False,
+        MEDIA_ROOT="/tmp/uploads",
+        IMAGEKIT_PRIVATE_KEY="private_ok",
+        IMAGEKIT_URL_ENDPOINT="",
+    )
+    def test_tmp_rejected_when_imagekit_url_endpoint_missing(self):
+        with self.assertRaises(RuntimeError):
+            _require_durable_storage()
+
+    @override_settings(
+        DEBUG=False,
+        MEDIA_ROOT="/tmp/uploads",
+        IMAGEKIT_PRIVATE_KEY="private_ok",
+        IMAGEKIT_URL_ENDPOINT="https://ik.imagekit.io/demo",
     )
     def test_allowed_in_production_when_imagekit_configured(self):
         _require_durable_storage()

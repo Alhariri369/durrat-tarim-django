@@ -256,11 +256,28 @@ class TicketModelAndFormTests(TestCase):
     def test_contact_form_validators_and_clean_methods(self):
         from django.core.exceptions import ValidationError
 
-        # Valid phone/name patterns
-        arabic_phone_validator("0551234567")
+        # Valid Yemeni & Saudi phone patterns
+        for ok_phone in (
+            "771234567",
+            "783278181",
+            "0711234567",
+            "+967731234567",
+            "00967701234567",
+            "967781234567",
+            "0551234567",
+            "+966551234567",
+        ):
+            with self.subTest(ok_phone=ok_phone):
+                arabic_phone_validator(ok_phone)
         arabic_name_validator("نورة العطاس - أحمد.")
 
-        for bad_phone in ("0651234567", "05512345", "+966551234567", "05abcdefgh"):
+        for bad_phone in (
+            "0651234567",
+            "05512345",
+            "721234567",
+            "+9677712345",
+            "05abcdefgh",
+        ):
             with self.subTest(phone=bad_phone):
                 with self.assertRaises(ValidationError):
                     arabic_phone_validator(bad_phone)
@@ -273,7 +290,7 @@ class TicketModelAndFormTests(TestCase):
         form = ContactForm(
             data={
                 "name": "أميرة العلى",
-                "phone": "0512345678",
+                "phone": "+967 771-234-567",
                 "subject": "   استفسار عن مقاس   ",
                 "message": "أرغب في معرفة المقاسات المتوفرة لهذه القطعة.",
                 "website": "",
@@ -282,6 +299,7 @@ class TicketModelAndFormTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         # normalize_arabic normalizes hamza/taa marbuta/alef maqsura
         self.assertEqual(form.cleaned_data["name"], "اميره العلي")
+        self.assertEqual(form.cleaned_data["phone"], "+967771234567")
         self.assertEqual(form.cleaned_data["subject"], "استفسار عن مقاس")
         self.assertEqual(form.cleaned_data["website"], "")
 

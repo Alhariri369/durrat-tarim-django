@@ -4,12 +4,22 @@ from django.dispatch import Signal
 from django.urls import reverse
 
 from .currency import format_sar, format_yer
+from .models import StoreSettings
 
 WHATSAPP_NUMBER = "967783278181"
 MAX_FAVORITES_PER_MESSAGE = 20
 MAX_WHATSAPP_MESSAGE_LENGTH = 3500
 
 product_whatsapp_clicked = Signal()
+
+
+def get_whatsapp_number() -> str:
+    try:
+        configured = (StoreSettings.get_current().whatsapp_number or "").strip()
+    except Exception:
+        return WHATSAPP_NUMBER
+    cleaned = configured.lstrip("+").strip()
+    return cleaned or WHATSAPP_NUMBER
 
 
 def canonical_product_url(request, product):
@@ -47,4 +57,4 @@ def favorites_message(request, products):
 
 
 def whatsapp_url(message):
-    return f"https://wa.me/{WHATSAPP_NUMBER}?{urlencode({'text': message})}"
+    return f"https://wa.me/{get_whatsapp_number()}?{urlencode({'text': message})}"

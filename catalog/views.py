@@ -216,7 +216,9 @@ def _verified_user_redirect(request):
                 status=401,
             )
         return redirect(login_url)
-    if not EmailAddress.objects.filter(user=request.user, verified=True).exists():
+    if not EmailAddress.objects.filter(
+        user=request.user, verified=True, primary=True
+    ).exists():
         request.session["favorite_return_url"] = return_url
         verify_url = (
             f"{reverse('account_email_verification_sent')}?"

@@ -34,6 +34,13 @@ LOGIN_ATTEMPT_TIMEOUT = 300
 RESEND_VERIFICATION_COOLDOWN = 60
 
 
+def _client_ip(request) -> str:
+    forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if forwarded_for:
+        return forwarded_for.split(",", 1)[0].strip()
+    return request.META.get("REMOTE_ADDR", "")
+
+
 def _authenticate_user(email: str, password: str, request=None) -> User | None:
     # Email IS the username (see accounts.User: username=None). Why? because it's easy and lazy d:
     # Lookup is case-insensitive so "A@B.com" and "a@b.com" hit the same account.
@@ -99,17 +106,17 @@ def register(request):
     # Each failure path re-renders the form with status 400 so the browser
     # doesn't retry the POST, and the user keeps their typed values.
     if not email or not password or not full_name:
-        context["error"] = "All required fields must be filled."
+        context["error"] = "يرجى تعبئة جميع الحقول المطلوبة."
         return render(request, "register.html", context, status=400)
 
     try:
         validate_email(email)
     except ValidationError:
-        context["error"] = "Enter a valid email address."
+        context["error"] = "يرجى إدخال بريد إلكتروني صحيح."
         return render(request, "register.html", context, status=400)
 
     if password != password_confirmation:
-        context["error"] = "Passwords do not match."
+        context["error"] = "كلمتا المرور غير متطابقتين."
         return render(request, "register.html", context, status=400)
 
     # Run Django's password validators (min length, common passwords, ...)
@@ -122,8 +129,12 @@ def register(request):
         return render(request, "register.html", context, status=400)
 
     if User.objects.filter(email__iexact=email).exists():
-        context["error"] = "User already exists."
-        return render(request, "register.html", context, status=400)
+        request.session["pending_verification_email"] = email
+        messages.info(
+            request,
+            "تم استلام طلبك. يرجى التحقق من بريدك الإلكتروني للمتابعة.",
+        )
+        return redirect("account_email_verification_sent")
 
     try:
         _create_account(request, email, password, full_name)
@@ -131,11 +142,14 @@ def register(request):
         # Usually a failed verification email — surface it instead of a 500,
         # because the DB row may already be gone (rolled back) or invalid.
         logger.exception("Unable to create account or send verification email")
-        context["error"] = "Unable to send the verification email. Please try again."
+        context["error"] = "تعذر إرسال رسالة التفعيل حالياً. يرجى المحاولة مرة أخرى."
         return render(request, "register.html", context, status=503)
 
     request.session["pending_verification_email"] = email
-    messages.info(request, "تم إنشاء حسابك. يرجى التحقق من بريدك الإلكتروني للمتابعة.")
+    messages.info(
+        request,
+        "تم استلام طلبك. يرجى التحقق من بريدك الإلكتروني للمتابعة.",
+    )
     return redirect("account_email_verification_sent")
 
 
@@ -161,7 +175,7 @@ def login(request):
     # Brute-force protection: at most MAX_LOGIN_ATTEMPTS failures per
     # (email, IP) within LOGIN_ATTEMPT_TIMEOUT seconds. Cache-based so it
     # works on Vercel without a shared state store.
-    client_ip = request.META.get("REMOTE_ADDR", "")
+    client_ip = _client_ip(request)
     cache_key = f"login_attempts_{email.lower()}_{client_ip}"
 
     attempts = cache.get(cache_key, 0)
@@ -170,7 +184,7 @@ def login(request):
             request,
             "login.html",
             {
-                "error": "Too many failed attempts. Try again later.",
+                "error": "عدد محاولات تسجيل الدخول الخاطئة كبير جداً. يرجى المحاولة لاحقاً.",
                 "page_title": "تسجيل الدخول | درة تريم",
                 "robots_content": "noindex,nofollow",
             },
@@ -184,7 +198,7 @@ def login(request):
             request,
             "login.html",
             {
-                "error": "Invalid credentials.",
+                "error": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
                 "page_title": "تسجيل الدخول | درة تريم",
                 "robots_content": "noindex,nofollow",
             },
@@ -196,7 +210,9 @@ def login(request):
 
     # The site requires a verified email before logging in (this also applies
     # to account features like favorites). Remember where they wanted to go.
-    if not EmailAddress.objects.filter(user=user, verified=True).exists():
+    if not EmailAddress.objects.filter(
+        user=user, verified=True, primary=True
+    ).exists():
         request.session["pending_verification_email"] = user.email
         next_url = request.POST.get("next", "")
         if next_url:
@@ -229,7 +245,7 @@ def resend_verification(request):
         messages.error(request, "يرجى إدخال بريد إلكتروني صحيح.")
         return redirect("account_email_verification_sent")
 
-    client_ip = request.META.get("REMOTE_ADDR", "")
+    client_ip = _client_ip(request)
     cache_key = f"resend_verify_{email.lower()}_{client_ip}"
     if cache.get(cache_key):
         messages.info(
@@ -263,9 +279,9 @@ def resend_verification(request):
     return redirect("account_email_verification_sent")
 
 
-@require_http_methods(["GET", "POST"])
+@require_POST
 def logout(request):
-    messages.info(request, "Logged out.")
+    messages.info(request, "تم تسجيل الخروج بنجاح.")
     django_logout(request)
     response = redirect("home")
     # Wipe legacy session cookies from older frontends so stale

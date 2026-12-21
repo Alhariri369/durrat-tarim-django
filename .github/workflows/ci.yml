@@ -46,6 +46,12 @@ jobs:
       - name: Run Django system checks
         run: uv run python manage.py check
 
+      - name: Run Django deploy checks
+        env:
+          DJANGO_DEBUG: "False"
+          DJANGO_SECRET_KEY: "ci-deploy-check-key-0123456789-abcdefghijklmnopqrstuv"
+        run: uv run python manage.py check --deploy
+
       - name: Run test suite with coverage
         run: uv run coverage run manage.py test
 

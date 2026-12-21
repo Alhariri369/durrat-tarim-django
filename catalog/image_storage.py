@@ -94,8 +94,10 @@ def _require_durable_storage():
     """Reject local /tmp storage in production unless ImageKit is configured."""
     if settings.DEBUG:
         return
-    # ImageKit is durable regardless of MEDIA_ROOT.
-    if getattr(settings, "IMAGEKIT_PRIVATE_KEY", ""):
+    # ImageKit is durable regardless of MEDIA_ROOT when both credentials exist.
+    if getattr(settings, "IMAGEKIT_PRIVATE_KEY", "") and getattr(
+        settings, "IMAGEKIT_URL_ENDPOINT", ""
+    ):
         return
     media_root = str(settings.MEDIA_ROOT)
     if media_root.startswith(("/tmp", "/var/folders")):

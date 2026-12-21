@@ -187,6 +187,19 @@ class WhatsAppUtilsTests(TestCase):
         self.assertEqual(parsed.path, f"/{WHATSAPP_NUMBER}")
         self.assertEqual(parse_qs(parsed.query)["text"], [message])
 
+    def test_whatsapp_url_reads_store_settings_and_falls_back(self):
+        settings_obj = StoreSettings.get_current()
+        settings_obj.whatsapp_number = "+967700111222"
+        settings_obj.save()
+
+        parsed = urlparse(whatsapp_url("مرحبا"))
+        self.assertEqual(parsed.path, "/967700111222")
+
+        settings_obj.whatsapp_number = "   "
+        settings_obj.save()
+        parsed_fallback = urlparse(whatsapp_url("مرحبا"))
+        self.assertEqual(parsed_fallback.path, f"/{WHATSAPP_NUMBER}")
+
 
 class NormalizeArabicTests(SimpleTestCase):
     def test_handles_empty_and_none(self):
