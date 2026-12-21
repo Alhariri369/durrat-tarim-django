@@ -13,6 +13,7 @@ from durrat_tarim import sitemap_views
 from durrat_tarim.middleware import is_noindex_host
 
 handler404 = "durrat_tarim.views.error_404"
+handler500 = "durrat_tarim.views.error_500"
 
 sitemaps = {
     "static": StaticViewSitemap,

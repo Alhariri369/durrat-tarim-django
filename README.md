@@ -20,6 +20,7 @@ Built with **Python 3.13**, **Django 6.0.6**, **PostgreSQL (Supabase)**, **Tailw
 | **Media Storage** | Pillow validation (extension, size, dimensions, content-type) and atomic replacement/cleanup. Uses custom `ImageKitStorage` in production (enforcing both `IMAGEKIT_PRIVATE_KEY` and `IMAGEKIT_URL_ENDPOINT`). |
 | **Email** | Custom `ResendEmailBackend` wrapping the Resend HTTP API in production, with console/locmem fallback in dev and CI. |
 | **SEO & AI Discovery** | Dynamic XML sitemaps (`static`, `categories`, `products`), `robots.txt`, `llms.txt`, IndexNow verification route, `SeoHeadersMiddleware` (canonical redirects + `noindex` on preview hosts), Open Graph tags, and JSON-LD (`Store`, `Product`, `BreadcrumbList`, `FAQPage`). |
+| **Observability & Admin Logs** | Fail-safe 5xx `ErrorLog` (UUID correlation ID on `500.html` + `X-Error-ID`, secret scrubbing, stdout-first logging), dedicated staff `/dashboard/logs/` page with filters (date, user, error type, UUID) and Django `LogEntry` activity tab, curated Arabic release notes, build SHA badge, and `prune_error_logs` command. |
 | **Security & DB Hardening** | HTTPS/HSTS/secure cookies when `DEBUG=False`, open-redirect guards, console `LOGGING`, and `harden_postgres_rls` management command to enforce RLS and revoke `anon`/`authenticated` privileges on Supabase Postgres. |
 
 ---
@@ -44,7 +45,7 @@ flowchart LR
 durrat_tarim/          # settings.py, urls.py, middleware.py, context_processors.py, email_backend.py
 accounts/              # Custom UUID User, allauth adapters, auth views, redirects, signals
 catalog/               # Models, views, recursive CTE filter, currency, whatsapp, imagekit_storage, admin, sitemaps
-dashboard/             # Admin-gated dashboard shell
+dashboard/             # Staff dashboard, curated release log, /dashboard/logs/, 5xx ErrorLog & pruning command
 support/               # ContactForm (Yemeni/Saudi phone + Arabic name validation), Ticket model, rate limits
 scripts/smoke_test.py  # Post-deploy live smoke checks
 templates/             # RTL base layout, partials, storefront pages, auth & email templates
@@ -156,6 +157,9 @@ uv run python manage.py check_services
 
 # Enforce RLS and revoke public anon/authenticated grants on Supabase Postgres
 uv run python manage.py harden_postgres_rls
+
+# Prune old ErrorLog rows (default: older than 30 days)
+uv run python manage.py prune_error_logs --days 30 --dry-run
 
 # Smoke-test a live deployment
 uv run python scripts/smoke_test.py --base-url https://durrattarim.com
