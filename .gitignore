@@ -27,3 +27,6 @@ node_modules/
 .superdesign/
 .coverage
 supabase/.temp/
+.claude/
+.agents/
+.vscode/
