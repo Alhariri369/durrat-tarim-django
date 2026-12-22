@@ -104,12 +104,13 @@
                 <label for="header-search" class="sr-only">ابحثي عن منتج</label>
                 <input
                     id="header-search"
+                    data-autofit-search
                     type="search"
                     name="q"
                     value="{{ request.GET.q }}"
                     placeholder="ابحثي عن قطعة أو قماش أو تصميم…"
                     maxlength="100"
-                    class="h-10 w-48 rounded-xl border border-secondary/15 bg-background/80 ps-3.5 pe-10 text-sm text-secondary placeholder:text-secondary/50 transition-colors focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 xl:w-56"
+                    class="h-10 w-52 rounded-xl border border-secondary/15 bg-background/80 ps-3.5 pe-10 text-sm text-secondary placeholder:text-secondary/50 transition-colors hover:border-secondary/25 focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 xl:w-64"
                 />
                 <button
                     type="submit"
@@ -142,11 +143,13 @@
                 >لوحة التحكم</a
             >
             {% endif %} {% if is_store_authenticated %}
-            <a
-                href="{% url 'account_logout' %}"
-                class="inline-flex min-h-10 items-center rounded-xl border border-secondary/15 px-4 py-2 text-sm font-bold text-secondary/75 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
-                >خروج</a
-            >
+            <form method="post" action="{% url 'account_logout' %}" class="inline">
+                {% csrf_token %}
+                <button
+                    type="submit"
+                    class="inline-flex min-h-10 cursor-pointer items-center rounded-xl border border-secondary/15 px-4 py-2 text-sm font-bold text-secondary/75 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+                >خروج</button>
+            </form>
             {% else %}
             <a
                 href="{% url 'account_login' %}"
@@ -233,27 +236,32 @@
         <nav class="grid gap-1" aria-label="التنقل الجوال">
             <a
                 href="{% url 'home' %}"
+                data-nav-link
                 class="flex min-h-11 items-center rounded-xl px-4 py-2.5 text-sm font-bold text-secondary/80 transition-colors hover:bg-primary/6 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >الرئيسية</a
             >
             <a
                 href="{% url 'product-types' %}"
+                data-nav-link
                 class="flex min-h-11 items-center rounded-xl px-4 py-2.5 text-sm font-bold text-secondary/80 transition-colors hover:bg-primary/6 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >التصنيفات</a
             >
             <a
                 href="{% url 'product-list' %}"
+                data-nav-link
                 class="flex min-h-11 items-center rounded-xl px-4 py-2.5 text-sm font-bold text-secondary/80 transition-colors hover:bg-primary/6 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >المنتجات</a
             >
             <a
                 href="{% url 'contact' %}"
+                data-nav-link
                 class="flex min-h-11 items-center rounded-xl px-4 py-2.5 text-sm font-bold text-secondary/80 transition-colors hover:bg-primary/6 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >اتصل بنا</a
             >
             {% if is_store_authenticated %}
             <a
                 href="{% url 'favorites' %}"
+                data-nav-link
                 class="flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-2.5 text-sm font-bold text-rose-700 transition-colors hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
                 <svg
@@ -282,12 +290,24 @@
             </a>
             {% endif %}
 
+            {% if is_store_authenticated %}
+            <form method="post" action="{% url 'account_logout' %}" class="mt-1 w-full">
+                {% csrf_token %}
+                <button
+                    type="submit"
+                    class="flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-700 transition-colors hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                >
+                    تسجيل الخروج
+                </button>
+            </form>
+            {% else %}
             <a
-                href="{{ account_action_url }}"
+                href="{% url 'account_login' %}"
                 class="mt-1 flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-surface transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-                {{ account_action_label }}
+                تسجيل الدخول
             </a>
+            {% endif %}
         </nav>
     </div>
 </header>

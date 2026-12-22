@@ -86,8 +86,7 @@
                     href="https://wa.me/{{ site_settings.whatsapp_number|default:'967783278181' }}"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="inline-flex items-center gap-3 text-secondary/75 tabular-nums transition-colors hover:text-whatsapp focus-visible:outline-none focus-visible:underline"
-                    dir="ltr"
+                    class="flex items-center gap-3 text-secondary/75 tabular-nums transition-colors hover:text-whatsapp focus-visible:outline-none focus-visible:underline"
                 >
                     <span
                         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-whatsapp/20 bg-whatsapp/8 text-whatsapp"
@@ -104,14 +103,13 @@
                             />
                         </svg>
                     </span>
-                    <span>+{{ site_settings.whatsapp_number|default:"967783278181" }}</span>
+                    <span dir="ltr">+{{ site_settings.whatsapp_number|default:"967783278181" }}</span>
                 </a>
 
                 {% if site_settings.local_phone %}
                 <a
                     href="tel:+967{{ site_settings.local_phone }}"
                     class="flex items-center gap-3 text-secondary/75 tabular-nums transition-colors hover:text-primary focus-visible:outline-none focus-visible:underline"
-                    dir="ltr"
                 >
                     <span
                         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-secondary/10 bg-background text-primary"
@@ -132,7 +130,7 @@
                             />
                         </svg>
                     </span>
-                    <span>+967 {{ site_settings.local_phone }}</span>
+                    <span dir="ltr">+967 {{ site_settings.local_phone }}</span>
                 </a>
                 {% endif %}
 

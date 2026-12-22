@@ -68,11 +68,11 @@ HOME_FAQS = [
         ),
     },
     {
-        "question": "بأي عملة تُعرض الأسعار وأين يقع معرض درة تريم؟",
+        "question": "بأي عملة تُعرض الأسعار وأين يقع محل درة تريم؟",
         "answer": (
             "تُعرض جميع الأسعار بالريال السعودي مع ما يعادلها تقريبياً بالريال اليمني "
-            "في كل صفحة منتج. يقع معرض درة تريم في سوق الفتح بمدينة تريم، وادي حضرموت، "
-            "ونستقبلكِ من السبت إلى الخميس (9:00 صباحاً حتى 9:30 مساءً) والجمعة (4:00 عصراً حتى 10:00 مساءً)."
+            "في كل صفحة منتج. يقع محل درة تريم في سوق الفتح بمدينة تريم، وادي حضرموت، "
+            "ونستقبلكِ من السبت إلى الخميس (9:30 صباحاً – 1:00 ظهراً و 4:30 عصراً – 9:00 مساءً) والجمعة (4:30 عصراً – 9:00 مساءً)."
         ),
     },
     {
@@ -216,7 +216,9 @@ def _verified_user_redirect(request):
                 status=401,
             )
         return redirect(login_url)
-    if not EmailAddress.objects.filter(user=request.user, verified=True).exists():
+    if not EmailAddress.objects.filter(
+        user=request.user, verified=True, primary=True
+    ).exists():
         request.session["favorite_return_url"] = return_url
         verify_url = (
             f"{reverse('account_email_verification_sent')}?"

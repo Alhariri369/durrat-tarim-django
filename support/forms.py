@@ -1,3 +1,5 @@
+import re
+
 from django import forms
 from django.core.validators import RegexValidator
 from django.utils.translation import gettext_lazy as _
@@ -5,8 +7,8 @@ from django.utils.translation import gettext_lazy as _
 from catalog.utils import normalize_arabic
 
 arabic_phone_validator = RegexValidator(
-    regex=r"^05\d{8}$",
-    message=_("أدخل رقم جوال سعودي صحيح يبدأ بـ 05"),
+    regex=r"^(?:(?:\+|00)?967|0)?7[01378]\d{7}$|^(?:(?:\+|00)?966|0)5\d{8}$",
+    message=_("أدخل رقم جوال يمني (مثل 77XXXXXXX) أو سعودي (05XXXXXXXX) صحيح"),
 )
 
 arabic_name_validator = RegexValidator(
@@ -28,7 +30,7 @@ class ContactForm(forms.Form):
         max_length=200,
         widget=forms.TextInput(
             attrs={
-                "placeholder": "مثال: نورة العطاس…",
+                "placeholder": "مثال: أم عبدالله…",
                 "autocomplete": "name",
                 "class": _INPUT_CLASSES,
             }
@@ -37,10 +39,9 @@ class ContactForm(forms.Form):
     phone = forms.CharField(
         label="رقم الجوال",
         max_length=20,
-        validators=[arabic_phone_validator],
         widget=forms.TelInput(
             attrs={
-                "placeholder": "05XXXXXXXX…",
+                "placeholder": "77XXXXXXX أو +96777XXXXXXX…",
                 "dir": "ltr",
                 "inputmode": "tel",
                 "autocomplete": "tel",
@@ -89,6 +90,11 @@ class ContactForm(forms.Form):
         name = normalize_arabic(self.cleaned_data.get("name", ""))
         arabic_name_validator(name)
         return name
+
+    def clean_phone(self):
+        phone = re.sub(r"[\s\-]+", "", self.cleaned_data.get("phone", ""))
+        arabic_phone_validator(phone)
+        return phone
 
     def clean_subject(self):
         subject = self.cleaned_data.get("subject", "").strip()

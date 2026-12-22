@@ -2,10 +2,12 @@ import decimal
 import io
 import tempfile
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from allauth.account.models import EmailAddress
+from django.conf import settings
 from django.contrib.messages import get_messages
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -58,7 +60,9 @@ class _LocalMediaTestCase(TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._temp_media = tempfile.TemporaryDirectory()
+        temp_parent = Path(settings.BASE_DIR) / "uploads"
+        temp_parent.mkdir(parents=True, exist_ok=True)
+        cls._temp_media = tempfile.TemporaryDirectory(dir=temp_parent)
         cls._storage_override = override_settings(
             MEDIA_ROOT=cls._temp_media.name,
             STORAGES={

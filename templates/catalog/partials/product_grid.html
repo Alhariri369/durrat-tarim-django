@@ -1,4 +1,4 @@
-<div class="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+<div class="grid grid-cols-3 gap-2 sm:gap-3.5 md:grid-cols-4 lg:grid-cols-4">
     {% for product in products %}
     <div class="min-w-0 reveal stagger-{{ forloop.counter }}">
         {% include "catalog/partials/product_card.html" %}
@@ -30,7 +30,7 @@
             {{ empty_message|default:"لا توجد منتجات متاحة حالياً." }}
         </p>
         <a
-            href="{% url 'product-search' %}"
+            href="{% url 'product-list' %}"
             class="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-primary transition-colors hover:text-secondary focus-visible:outline-none focus-visible:underline"
         >
             <span>تصفحي جميع المنتجات</span>

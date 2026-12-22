@@ -1,7 +1,7 @@
 [project]
 name = "durrat-tarim-django"
 version = "0.1.0"
-description = "Add your description here"
+description = "Arabic-first Django e-commerce catalog and WhatsApp concierge storefront for Durrat Tarim"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -14,7 +14,6 @@ dependencies = [
     "whitenoise[brotli]>=6.8.2",
     "django-allauth>=65.0,<66",
     "Pillow>=11.0",
-    "django-storages[s3]>=1.14.6",
     "requests>=2.34.2",
     "pyjwt[crypto]>=2.8",
     "cryptography>=43.0",

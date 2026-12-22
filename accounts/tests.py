@@ -148,7 +148,7 @@ class AccountViewsTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertContains(response, "Passwords do not match", status_code=400)
+        self.assertContains(response, "كلمتا المرور غير متطابقتين.", status_code=400)
         self.assertFalse(User.objects.filter(email="user@example.com").exists())
 
     def test_login_redirects_verified_customer_home(self):
@@ -243,7 +243,11 @@ class AccountViewsTests(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertRedirects(
+            response,
+            reverse("account_email_verification_sent"),
+            fetch_redirect_response=False,
+        )
         self.assertEqual(
             User.objects.filter(email__iexact="user@example.com").count(), 1
         )
@@ -875,7 +879,7 @@ class AccountsFullCoverageTests(TestCase):
         self.assertEqual(bad_email_resp.context["email"], "invalid@@example")
         self.assertEqual(bad_email_resp.context["full_name"], "Keep Me")
         self.assertEqual(
-            bad_email_resp.context["error"], "Enter a valid email address."
+            bad_email_resp.context["error"], "يرجى إدخال بريد إلكتروني صحيح."
         )
 
         # Missing full_name / password return 400
@@ -885,7 +889,7 @@ class AccountsFullCoverageTests(TestCase):
         )
         self.assertEqual(missing_name.status_code, 400)
         self.assertEqual(
-            missing_name.context["error"], "All required fields must be filled."
+            missing_name.context["error"], "يرجى تعبئة جميع الحقول المطلوبة."
         )
 
     def test_login_get_counter_reset_unverified_without_next_and_logout_get(self):
@@ -912,14 +916,41 @@ class AccountsFullCoverageTests(TestCase):
         )
         self.assertRedirects(ok_resp, reverse("home"))
 
-        # GET logout clears session and legacy cookies
-        logout_resp = self.client.get(reverse("account_logout"))
+        # GET logout is rejected (POST-only); POST logout clears session and legacy cookies
+        get_logout_resp = self.client.get(reverse("account_logout"))
+        self.assertEqual(get_logout_resp.status_code, 405)
+        self.assertIn("_auth_user_id", self.client.session)
+
+        logout_resp = self.client.post(reverse("account_logout"))
         self.assertRedirects(logout_resp, reverse("home"))
         self.assertNotIn("_auth_user_id", self.client.session)
         for cookie_name in ("user_session", "admin_session", "username"):
             self.assertIn(cookie_name, logout_resp.cookies)
             self.assertEqual(logout_resp.cookies[cookie_name]["max-age"], 0)
             self.assertEqual(logout_resp.cookies[cookie_name]["path"], "/")
+
+        # X-Forwarded-For separates lockout buckets per client IP behind proxy
+        for _ in range(5):
+            ip1_resp = self.client.post(
+                reverse("account_login"),
+                {"email": self.user.email, "password": "wrong-password"},
+                HTTP_X_FORWARDED_FOR="203.0.113.10, 10.0.0.1",
+            )
+            self.assertEqual(ip1_resp.status_code, 401)
+
+        ip1_locked = self.client.post(
+            reverse("account_login"),
+            {"email": self.user.email, "password": "wrong-password"},
+            HTTP_X_FORWARDED_FOR="203.0.113.10, 10.0.0.1",
+        )
+        self.assertEqual(ip1_locked.status_code, 429)
+
+        ip2_resp = self.client.post(
+            reverse("account_login"),
+            {"email": self.user.email, "password": "wrong-password"},
+            HTTP_X_FORWARDED_FOR="203.0.113.20, 10.0.0.1",
+        )
+        self.assertEqual(ip2_resp.status_code, 401)
 
         # Counter was reset, so one more failure returns 401 (not 429)
         after_reset = self.client.post(
