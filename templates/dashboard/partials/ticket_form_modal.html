@@ -1,0 +1,89 @@
+<div data-modal-meta data-modal-mode="form" data-modal-size="md" class="flex max-h-[88dvh] flex-col">
+    <div class="flex items-start justify-between gap-3 border-b border-secondary/10 px-6 py-4">
+        <div class="min-w-0">
+            <p class="mb-1 flex items-center gap-2 text-[11px] font-bold tracking-wide text-primary">
+                <span class="h-px w-5 bg-gold" aria-hidden="true"></span>
+                <span>{% if is_edit %}تعديل تذكرة{% else %}تذكرة دعم جديدة{% endif %}</span>
+            </p>
+            <h1 id="dashboard-modal-title" class="truncate font-display text-xl font-bold text-secondary">
+                {{ modal_title }}
+            </h1>
+        </div>
+        <button
+            type="button"
+            data-modal-close
+            aria-label="إغلاق النافذة"
+            class="atelier-action-btn flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-secondary/12 bg-surface text-secondary/70 hover:border-primary/30 hover:text-primary"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+
+    <form method="post" action="{{ action_url }}" data-modal-form class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {% csrf_token %}
+        <div class="space-y-4 overflow-y-auto px-6 py-5">
+            {% if form.non_field_errors %}
+            <div class="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-bold text-red-700" role="alert">
+                {{ form.non_field_errors|striptags }}
+            </div>
+            {% endif %}
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div data-field-group>
+                    <label for="{{ form.name.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">اسم العميلة <span class="text-red-600">*</span></label>
+                    {{ form.name }}
+                    {% if form.name.errors %}
+                    <p id="err-t-name" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.name.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+                <div data-field-group>
+                    <label for="{{ form.phone.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">رقم الجوال <span class="text-red-600">*</span></label>
+                    {{ form.phone }}
+                    {% if form.phone.errors %}
+                    <p id="err-t-phone" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.phone.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div data-field-group>
+                <label for="{{ form.subject.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">الموضوع <span class="text-red-600">*</span></label>
+                {{ form.subject }}
+                {% if form.subject.errors %}
+                <p id="err-t-subject" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.subject.errors|striptags }}</p>
+                {% endif %}
+            </div>
+
+            <div data-field-group>
+                <label for="{{ form.details.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">التفاصيل <span class="text-red-600">*</span></label>
+                {{ form.details }}
+                {% if form.details.errors %}
+                <p id="err-t-details" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.details.errors|striptags }}</p>
+                {% endif %}
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div data-field-group>
+                    <label for="{{ form.status.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">الحالة</label>
+                    {{ form.status }}
+                    {% if form.status.errors %}
+                    <p id="err-t-status" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.status.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+                <div data-field-group>
+                    <label for="{{ form.assigned_to.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">الموظف المسؤول</label>
+                    {{ form.assigned_to }}
+                    {% if form.assigned_to.errors %}
+                    <p id="err-t-assigned" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.assigned_to.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-secondary/10 bg-background/45 px-6 py-4">
+            <button type="button" data-modal-close class="atelier-action-btn inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-secondary/15 bg-surface px-5 py-2.5 text-sm font-bold text-secondary hover:border-primary/35 hover:text-primary">إلغاء</button>
+            <button type="submit" class="atelier-action-btn inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-surface hover:bg-primary/90">{{ submit_label }}</button>
+        </div>
+    </form>
+</div>

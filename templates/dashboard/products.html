@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+    {% include "dashboard/_nav.html" %}
+
+    <!-- Header -->
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <p class="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary">
+                <span class="h-px w-6 bg-gold" aria-hidden="true"></span>
+                <span>الكتالوج والقطع</span>
+            </p>
+            <h1 id="products-table-heading" class="font-display text-2xl font-bold text-secondary sm:text-3xl">
+                إدارة المنتجات
+                <span class="ms-2 inline-flex items-center rounded-full border border-secondary/12 bg-surface px-2.5 py-0.5 font-tajawal text-xs font-bold text-primary tabular-nums">{{ total_count }}</span>
+            </h1>
+        </div>
+        <a
+            href="{% url 'dashboard-product-create' %}"
+            data-modal-url="{% url 'dashboard-product-create' %}"
+            data-modal-mode="form"
+            data-modal-size="lg"
+            class="atelier-action-btn inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-surface hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>إضافة منتج جديد</span>
+        </a>
+    </div>
+
+    <!-- Mini KPI Strip -->
+    <div class="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">إجمالي المنتجات</p>
+            <p class="mt-1 text-2xl font-extrabold text-primary tabular-nums">{{ total_count }}</p>
+        </div>
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">نشطة وظاهرة</p>
+            <p class="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">{{ active_count }}</p>
+        </div>
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">غير نشطة</p>
+            <p class="mt-1 text-2xl font-extrabold text-secondary/75 tabular-nums">{{ inactive_count }}</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <form method="get" action="{% url 'dashboard-products' %}" class="atelier-card mb-6 p-4 sm:p-5">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+            <div class="lg:col-span-5">
+                <label for="prod-q" class="mb-1 block text-xs font-bold text-secondary/75">بحث في المنتجات</label>
+                <input
+                    id="prod-q"
+                    type="search"
+                    name="q"
+                    value="{{ filters.q }}"
+                    placeholder="الاسم بالعربي أو الإنجليزي أو المعرف…"
+                    class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3.5 py-2 text-sm text-secondary placeholder:text-secondary/45 focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                />
+            </div>
+
+            <div class="lg:col-span-4">
+                <label for="prod-cat" class="mb-1 block text-xs font-bold text-secondary/75">التصنيف</label>
+                <select
+                    id="prod-cat"
+                    name="category"
+                    class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3 py-2 text-sm text-secondary focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                >
+                    <option value="">جميع التصنيفات</option>
+                    {% for cat in categories %}
+                    <option value="{{ cat.pk }}" {% if filters.category == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.display_full_path }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="lg:col-span-3">
+                <label for="prod-status" class="mb-1 block text-xs font-bold text-secondary/75">الحالة</label>
+                <select
+                    id="prod-status"
+                    name="status"
+                    class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3 py-2 text-sm text-secondary focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                >
+                    <option value="">الكل</option>
+                    <option value="active" {% if filters.status == 'active' %}selected{% endif %}>نشط فقط</option>
+                    <option value="inactive" {% if filters.status == 'inactive' %}selected{% endif %}>غير نشط فقط</option>
+                </select>
+            </div>
+        </div>
+        <div class="mt-3.5 flex flex-wrap items-center gap-2">
+            <button type="submit" class="atelier-action-btn inline-flex min-h-10 cursor-pointer items-center rounded-xl bg-primary px-5 py-2 text-xs font-bold text-surface hover:bg-primary/90">تطبيق الفلاتر</button>
+            <a href="{% url 'dashboard-products' %}" class="atelier-action-btn inline-flex min-h-10 items-center rounded-xl border border-secondary/15 px-4 py-2 text-xs font-bold text-secondary/75 hover:bg-background hover:text-secondary">مسح</a>
+            <span class="ms-auto text-xs text-secondary/65 tabular-nums">النتائج: {{ page_obj.paginator.count }}</span>
+        </div>
+    </form>
+
+    {% if page_obj.object_list %}
+    <!-- Desktop Table -->
+    <div tabindex="0" role="region" aria-labelledby="products-table-heading" class="atelier-card hidden overflow-x-auto md:block">
+        <table class="min-w-full divide-y divide-secondary/10 text-sm">
+            <thead class="sticky top-0 z-10 bg-background/90 text-xs font-bold text-secondary/70 backdrop-blur-subtle">
+                <tr>
+                    <th class="px-4 py-3.5 text-start">المنتج</th>
+                    <th class="px-4 py-3.5 text-start">التصنيف</th>
+                    <th class="px-4 py-3.5 text-start">السعر (ر.س / ر.ي)</th>
+                    <th class="px-4 py-3.5 text-start">الصور / المفضلة</th>
+                    <th class="px-4 py-3.5 text-start">الحالة</th>
+                    <th class="px-4 py-3.5 text-end">إجراءات</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-secondary/8">
+                {% for prod in page_obj %}
+                <tr class="atelier-row-hover">
+                    <td class="px-4 py-3">
+                        <a
+                            href="{% url 'dashboard-product-detail' prod.pk %}"
+                            data-modal-url="{% url 'dashboard-product-detail' prod.pk %}"
+                            data-modal-mode="view"
+                            data-modal-size="lg"
+                            class="group flex items-center gap-3 focus-visible:outline-none focus-visible:underline"
+                        >
+                            <div class="atelier-thumb-hover h-14 w-11 shrink-0 rounded-lg border border-secondary/10 bg-background">
+                                <img
+                                    src="{% if prod.image %}{{ prod.image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+                                    alt="{{ prod.name_ar }}"
+                                    width="44"
+                                    height="56"
+                                    loading="lazy"
+                                    class="h-full w-full object-cover"
+                                    onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                                />
+                            </div>
+                            <div class="min-w-0">
+                                <p class="truncate font-bold text-secondary transition-colors group-hover:text-primary">{{ prod.name_ar }}</p>
+                                <p class="truncate font-mono text-[11px] text-secondary/60" dir="ltr">{{ prod.slug }}</p>
+                            </div>
+                        </a>
+                    </td>
+                    <td class="px-4 py-3 text-xs font-medium text-secondary/80">{{ prod.display_category_path }}</td>
+                    <td class="whitespace-nowrap px-4 py-3">
+                        <p class="font-bold text-primary tabular-nums">{{ prod.display_sar }}</p>
+                        <p class="text-[11px] text-secondary/65 tabular-nums">{{ prod.display_yer }}</p>
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-xs text-secondary/75 tabular-nums">
+                        <span>{{ prod.images_count }} إضافية</span>
+                        <span class="mx-1 text-secondary/35">·</span>
+                        <span>{{ prod.favorites_count }} مفضلة</span>
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3">
+                        <form method="post" action="{% url 'dashboard-product-toggle-active' prod.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                            <button
+                                type="submit"
+                                class="atelier-action-btn cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold {% if prod.is_active %}border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100{% else %}border-red-200 bg-red-50 text-red-700 hover:bg-red-100{% endif %}"
+                            >
+                                {% if prod.is_active %}نشط{% else %}مخفي{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-end">
+                        <div class="inline-flex items-center gap-1.5">
+                            <a
+                                href="{% url 'dashboard-product-detail' prod.pk %}"
+                                data-modal-url="{% url 'dashboard-product-detail' prod.pk %}"
+                                data-modal-mode="view"
+                                data-modal-size="lg"
+                                class="atelier-action-btn inline-flex min-h-9 items-center rounded-lg border border-secondary/12 bg-surface px-3 py-1.5 text-xs font-bold text-secondary hover:border-primary/35 hover:text-primary"
+                            >عرض</a>
+                            <a
+                                href="{% url 'dashboard-product-edit' prod.pk %}"
+                                data-modal-url="{% url 'dashboard-product-edit' prod.pk %}"
+                                data-modal-mode="form"
+                                data-modal-size="lg"
+                                class="atelier-action-btn inline-flex min-h-9 items-center rounded-lg border border-primary/20 bg-primary/8 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-surface"
+                            >تعديل</a>
+                            <a
+                                href="{% url 'dashboard-product-delete' prod.pk %}"
+                                data-modal-url="{% url 'dashboard-product-delete' prod.pk %}"
+                                data-modal-mode="delete"
+                                data-modal-size="sm"
+                                class="atelier-action-btn inline-flex min-h-9 items-center rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+                            >حذف</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobile Cards -->
+    <div class="grid grid-cols-1 gap-3 md:hidden">
+        {% for prod in page_obj %}
+        <article class="atelier-card atelier-hover p-4">
+            <div class="flex gap-3.5">
+                <a
+                    href="{% url 'dashboard-product-detail' prod.pk %}"
+                    data-modal-url="{% url 'dashboard-product-detail' prod.pk %}"
+                    data-modal-mode="view"
+                    data-modal-size="lg"
+                    class="atelier-thumb-hover h-24 w-18 shrink-0 rounded-xl border border-secondary/10 bg-background"
+                >
+                    <img
+                        src="{% if prod.image %}{{ prod.image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+                        alt="{{ prod.name_ar }}"
+                        width="72"
+                        height="96"
+                        loading="lazy"
+                        class="h-full w-full object-cover"
+                        onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                    />
+                </a>
+                <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex items-start justify-between gap-2">
+                        <a
+                            href="{% url 'dashboard-product-detail' prod.pk %}"
+                            data-modal-url="{% url 'dashboard-product-detail' prod.pk %}"
+                            data-modal-mode="view"
+                            data-modal-size="lg"
+                            class="line-clamp-2 text-sm font-bold text-secondary hover:text-primary"
+                        >{{ prod.name_ar }}</a>
+                        <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold {% if prod.is_active %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-red-200 bg-red-50 text-red-700{% endif %}">
+                            {% if prod.is_active %}نشط{% else %}مخفي{% endif %}
+                        </span>
+                    </div>
+                    <p class="truncate text-xs text-secondary/65">{{ prod.display_category_path }}</p>
+                    <p class="text-sm font-extrabold text-primary tabular-nums">{{ prod.display_sar }} <span class="text-xs font-medium text-secondary/60">· {{ prod.display_yer }}</span></p>
+                </div>
+            </div>
+            <div class="mt-3.5 flex items-center gap-2 border-t border-secondary/8 pt-3">
+                <a href="{% url 'dashboard-product-detail' prod.pk %}" data-modal-url="{% url 'dashboard-product-detail' prod.pk %}" data-modal-mode="view" data-modal-size="lg" class="atelier-action-btn flex min-h-10 flex-1 items-center justify-center rounded-xl border border-secondary/12 bg-surface text-xs font-bold text-secondary">عرض</a>
+                <a href="{% url 'dashboard-product-edit' prod.pk %}" data-modal-url="{% url 'dashboard-product-edit' prod.pk %}" data-modal-mode="form" data-modal-size="lg" class="atelier-action-btn flex min-h-10 flex-1 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">تعديل</a>
+                <a href="{% url 'dashboard-product-delete' prod.pk %}" data-modal-url="{% url 'dashboard-product-delete' prod.pk %}" data-modal-mode="delete" data-modal-size="sm" class="atelier-action-btn flex min-h-10 flex-1 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-xs font-bold text-red-700">حذف</a>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+
+    {% include "dashboard/_pagination.html" %}
+    {% else %}
+    <div class="atelier-card p-10 text-center">
+        <p class="text-sm font-bold text-secondary/75">لا توجد منتجات مطابقة لخيارات البحث الحالية.</p>
+        <a
+            href="{% url 'dashboard-product-create' %}"
+            data-modal-url="{% url 'dashboard-product-create' %}"
+            data-modal-mode="form"
+            data-modal-size="lg"
+            class="atelier-action-btn mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-surface hover:bg-primary/90"
+        >
+            + إضافة أول منتج
+        </a>
+    </div>
+    {% endif %}
+</section>
+
+{% include "dashboard/_modal_shell.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/dashboard-modals.js' %}" defer></script>
+{% endblock %}

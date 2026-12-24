@@ -1,0 +1,183 @@
+{% load static %}
+<div data-modal-meta data-modal-mode="form" data-modal-size="lg" class="flex max-h-[88dvh] flex-col">
+    <div class="flex items-start justify-between gap-3 border-b border-secondary/10 px-6 py-4">
+        <div class="min-w-0">
+            <p class="mb-1 flex items-center gap-2 text-[11px] font-bold tracking-wide text-primary">
+                <span class="h-px w-5 bg-gold" aria-hidden="true"></span>
+                <span>{% if is_edit %}تعديل شريحة مميزة{% else %}شريحة مميزة جديدة{% endif %}</span>
+            </p>
+            <h1 id="dashboard-modal-title" class="truncate font-display text-xl font-bold text-secondary">
+                {{ modal_title }}
+            </h1>
+        </div>
+        <button
+            type="button"
+            data-modal-close
+            aria-label="إغلاق النافذة"
+            class="atelier-action-btn flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-secondary/12 bg-surface text-secondary/70 hover:border-primary/30 hover:text-primary"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+
+    <form
+        method="post"
+        action="{{ action_url }}"
+        enctype="multipart/form-data"
+        data-modal-form
+        class="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+        {% csrf_token %}
+        <div class="space-y-4 overflow-y-auto px-6 py-5">
+            {% if form.non_field_errors %}
+            <div class="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-bold text-red-700" role="alert">
+                {{ form.non_field_errors|striptags }}
+            </div>
+            {% endif %}
+
+            <!-- Slide Type Radio Cards -->
+            <fieldset data-field-group>
+                <legend class="mb-2 text-xs font-bold text-secondary/80">نوع العرض</legend>
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {% for radio in form.slide_type %}
+                    <label class="atelier-hover flex cursor-pointer items-center gap-3 rounded-xl border border-secondary/12 bg-background/60 px-4 py-3 text-sm font-bold text-secondary has-checked:border-primary has-checked:bg-primary/8 has-checked:text-primary">
+                        {{ radio.tag }}
+                        <span>{{ radio.choice_label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                {% if form.slide_type.errors %}
+                <p id="err-feat-slide-type" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.slide_type.errors|striptags }}</p>
+                {% endif %}
+            </fieldset>
+
+            <!-- Product Section -->
+            <div data-slide-section="product" class="rounded-xl border border-secondary/10 bg-background/45 p-4" data-field-group>
+                <label for="{{ form.product.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                    اختاري المنتج <span class="text-red-600">*</span>
+                </label>
+                {{ form.product }}
+                {% if form.product.errors %}
+                <p id="err-feat-product" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.product.errors|striptags }}</p>
+                {% endif %}
+            </div>
+
+            <!-- Banner Section -->
+            <div data-slide-section="banner" class="space-y-3 rounded-xl border border-secondary/10 bg-background/45 p-4">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center" data-field-group>
+                    <div class="h-20 w-32 shrink-0 overflow-hidden rounded-xl border border-secondary/12 bg-surface">
+                        <img
+                            data-image-preview="featured-banner"
+                            src="{% if is_edit and slide.banner_image %}{{ slide.banner_image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+                            alt="معاينة البانر"
+                            width="128"
+                            height="80"
+                            class="h-full w-full object-cover"
+                            onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                        />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <label for="{{ form.banner_image.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                            صورة البانر المخصصة
+                        </label>
+                        {{ form.banner_image }}
+                        {% if form.banner_image.errors %}
+                        <p id="err-feat-banner" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.banner_image.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div data-field-group>
+                    <label for="{{ form.link_url.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                        رابط التوجيه عند النقر (اختياري)
+                    </label>
+                    {{ form.link_url }}
+                    <p class="mt-1 text-[11px] text-secondary/60">اتركيه فارغاً لبانر ثابت، أو أدخلي رابطاً يبدأ بـ / أو https://</p>
+                    {% if form.link_url.errors %}
+                    <p id="err-feat-link" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.link_url.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Promotional Copy -->
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div data-field-group>
+                    <label for="{{ form.headline_ar.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">العنوان الترويجي (عربي)</label>
+                    {{ form.headline_ar }}
+                    {% if form.headline_ar.errors %}
+                    <p id="err-feat-headline-ar" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.headline_ar.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+                <div data-field-group>
+                    <label for="{{ form.headline_en.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">العنوان الترويجي (إنجليزي)</label>
+                    {{ form.headline_en }}
+                    {% if form.headline_en.errors %}
+                    <p id="err-feat-headline-en" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.headline_en.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+                <div data-field-group>
+                    <label for="{{ form.subtitle_ar.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">العنوان الفرعي (عربي)</label>
+                    {{ form.subtitle_ar }}
+                    {% if form.subtitle_ar.errors %}
+                    <p id="err-feat-subtitle-ar" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.subtitle_ar.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+                <div data-field-group>
+                    <label for="{{ form.subtitle_en.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">العنوان الفرعي (إنجليزي)</label>
+                    {{ form.subtitle_en }}
+                    {% if form.subtitle_en.errors %}
+                    <p id="err-feat-subtitle-en" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.subtitle_en.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Order & Visibility Toggles -->
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div data-field-group>
+                    <label for="{{ form.display_order.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">ترتيب العرض</label>
+                    {{ form.display_order }}
+                    {% if form.display_order.errors %}
+                    <p id="err-feat-order" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.display_order.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+                <label class="flex cursor-pointer items-center gap-2.5 self-end rounded-xl border border-secondary/10 bg-background/55 px-3.5 py-2.5 text-xs font-bold text-secondary">
+                    {{ form.show_headline }}
+                    <span>إظهار العنوان</span>
+                </label>
+                <label class="flex cursor-pointer items-center gap-2.5 self-end rounded-xl border border-secondary/10 bg-background/55 px-3.5 py-2.5 text-xs font-bold text-secondary">
+                    {{ form.show_subtitle }}
+                    <span>إظهار الفرعي</span>
+                </label>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-secondary/10 bg-background/55 px-4 py-3 text-xs font-bold text-secondary">
+                    {{ form.is_active }}
+                    <span>عنصر نشط</span>
+                </label>
+                <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-secondary/10 bg-background/55 px-4 py-3 text-xs font-bold text-secondary">
+                    {{ form.is_hidden }}
+                    <span>إخفاء مؤقت من الصفحة الرئيسية</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-secondary/10 bg-background/45 px-6 py-4">
+            <button
+                type="button"
+                data-modal-close
+                class="atelier-action-btn inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-secondary/15 bg-surface px-5 py-2.5 text-sm font-bold text-secondary hover:border-primary/35 hover:text-primary"
+            >
+                إلغاء
+            </button>
+            <button
+                type="submit"
+                class="atelier-action-btn inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-surface hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            >
+                {{ submit_label }}
+            </button>
+        </div>
+    </form>
+</div>

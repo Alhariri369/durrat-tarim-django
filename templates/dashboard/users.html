@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+    {% include "dashboard/_nav.html" %}
+
+    <!-- Header -->
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <p class="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary">
+                <span class="h-px w-6 bg-gold" aria-hidden="true"></span>
+                <span>الحسابات والصلاحيات</span>
+            </p>
+            <h1 id="users-table-heading" class="font-display text-2xl font-bold text-secondary sm:text-3xl">
+                إدارة المستخدمين
+                <span class="ms-2 inline-flex items-center rounded-full border border-secondary/12 bg-surface px-2.5 py-0.5 font-tajawal text-xs font-bold text-primary tabular-nums">{{ total_count }}</span>
+            </h1>
+        </div>
+        <a
+            href="{% url 'dashboard-user-create' %}"
+            data-modal-url="{% url 'dashboard-user-create' %}"
+            data-modal-mode="form"
+            data-modal-size="sm"
+            class="atelier-action-btn inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-surface hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>إضافة مستخدم جديد</span>
+        </a>
+    </div>
+
+    <!-- Mini KPI Strip -->
+    <div class="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">إجمالي الحسابات</p>
+            <p class="mt-1 text-2xl font-extrabold text-primary tabular-nums">{{ total_count }}</p>
+        </div>
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">فريق الإدارة</p>
+            <p class="mt-1 text-2xl font-extrabold text-secondary tabular-nums">{{ staff_count }}</p>
+        </div>
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">الحسابات النشطة</p>
+            <p class="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">{{ active_count }}</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <form method="get" action="{% url 'dashboard-users' %}" class="atelier-card mb-6 p-4 sm:p-5">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+                <label for="user-q" class="mb-1 block text-xs font-bold text-secondary/75">بحث</label>
+                <input
+                    id="user-q"
+                    type="search"
+                    name="q"
+                    value="{{ filters.q }}"
+                    placeholder="البريد الإلكتروني أو الاسم…"
+                    class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3.5 py-2 text-sm text-secondary placeholder:text-secondary/45 focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                />
+            </div>
+            <div>
+                <label for="user-role" class="mb-1 block text-xs font-bold text-secondary/75">الدور</label>
+                <select id="user-role" name="role" class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3 py-2 text-sm text-secondary focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                    <option value="">الكل</option>
+                    <option value="superuser" {% if filters.role == 'superuser' %}selected{% endif %}>مدير أعلى</option>
+                    <option value="staff" {% if filters.role == 'staff' %}selected{% endif %}>فريق الإدارة</option>
+                    <option value="customer" {% if filters.role == 'customer' %}selected{% endif %}>عميلات</option>
+                </select>
+            </div>
+            <div>
+                <label for="user-status" class="mb-1 block text-xs font-bold text-secondary/75">الحالة</label>
+                <select id="user-status" name="status" class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3 py-2 text-sm text-secondary focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                    <option value="">الكل</option>
+                    <option value="active" {% if filters.status == 'active' %}selected{% endif %}>نشط</option>
+                    <option value="inactive" {% if filters.status == 'inactive' %}selected{% endif %}>معطل</option>
+                </select>
+            </div>
+        </div>
+        <div class="mt-3.5 flex flex-wrap items-center gap-2">
+            <button type="submit" class="atelier-action-btn inline-flex min-h-10 cursor-pointer items-center rounded-xl bg-primary px-5 py-2 text-xs font-bold text-surface hover:bg-primary/90">تطبيق</button>
+            <a href="{% url 'dashboard-users' %}" class="atelier-action-btn inline-flex min-h-10 items-center rounded-xl border border-secondary/15 px-4 py-2 text-xs font-bold text-secondary/75 hover:bg-background">مسح</a>
+            <span class="ms-auto text-xs text-secondary/65 tabular-nums">النتائج: {{ page_obj.paginator.count }}</span>
+        </div>
+    </form>
+
+    {% if page_obj.object_list %}
+    <!-- Desktop Table -->
+    <div tabindex="0" role="region" aria-labelledby="users-table-heading" class="atelier-card hidden overflow-x-auto md:block">
+        <table class="min-w-full divide-y divide-secondary/10 text-sm">
+            <thead class="sticky top-0 z-10 bg-background/90 text-xs font-bold text-secondary/70 backdrop-blur-subtle">
+                <tr>
+                    <th class="px-4 py-3.5 text-start">المستخدم</th>
+                    <th class="px-4 py-3.5 text-start">الدور</th>
+                    <th class="px-4 py-3.5 text-start">الحالة</th>
+                    <th class="px-4 py-3.5 text-start">النشاط</th>
+                    <th class="px-4 py-3.5 text-start">تاريخ التسجيل</th>
+                    <th class="px-4 py-3.5 text-end">إجراءات</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-secondary/8">
+                {% for u in page_obj %}
+                <tr class="atelier-row-hover">
+                    <td class="px-4 py-3">
+                        <a
+                            href="{% url 'dashboard-user-detail' u.pk %}"
+                            data-modal-url="{% url 'dashboard-user-detail' u.pk %}"
+                            data-modal-mode="view"
+                            data-modal-size="sm"
+                            class="block focus-visible:outline-none focus-visible:underline"
+                        >
+                            <p class="font-bold text-secondary hover:text-primary">{{ u.full_name|default:"بدون اسم" }}</p>
+                            <p class="font-mono text-xs text-secondary/65" dir="ltr">{{ u.email }}</p>
+                        </a>
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3">
+                        {% if u.is_superuser %}
+                        <span class="rounded-full border border-gold/40 bg-gold-soft px-2.5 py-0.5 text-[11px] font-bold text-secondary">مدير أعلى</span>
+                        {% elif u.is_staff %}
+                        <span class="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">فريق الإدارة</span>
+                        {% else %}
+                        <span class="rounded-full border border-secondary/12 bg-background px-2.5 py-0.5 text-[11px] font-bold text-secondary/75">عميلة</span>
+                        {% endif %}
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3">
+                        <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold {% if u.is_active %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-red-200 bg-red-50 text-red-700{% endif %}">
+                            {% if u.is_active %}نشط{% else %}معطل{% endif %}
+                        </span>
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-xs text-secondary/75 tabular-nums">
+                        {{ u.favorites_count }} مفضلة · {{ u.tickets_count }} تذكرة
+                    </td>
+                    <td class="whitespace-nowrap px-4 py-3 text-xs text-secondary/65 tabular-nums" dir="ltr">{{ u.date_created|date:"Y-m-d" }}</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-end">
+                        <div class="inline-flex items-center gap-1.5">
+                            <a href="{% url 'dashboard-user-detail' u.pk %}" data-modal-url="{% url 'dashboard-user-detail' u.pk %}" data-modal-mode="view" data-modal-size="sm" class="atelier-action-btn inline-flex min-h-9 items-center rounded-lg border border-secondary/12 bg-surface px-3 py-1.5 text-xs font-bold text-secondary hover:border-primary/35 hover:text-primary">عرض</a>
+                            {% if not u.is_superuser or request.user.is_superuser %}
+                            <a href="{% url 'dashboard-user-edit' u.pk %}" data-modal-url="{% url 'dashboard-user-edit' u.pk %}" data-modal-mode="form" data-modal-size="sm" class="atelier-action-btn inline-flex min-h-9 items-center rounded-lg border border-primary/20 bg-primary/8 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-surface">تعديل</a>
+                            {% if u.pk != request.user.pk %}
+                            <a href="{% url 'dashboard-user-delete' u.pk %}" data-modal-url="{% url 'dashboard-user-delete' u.pk %}" data-modal-mode="delete" data-modal-size="sm" class="atelier-action-btn inline-flex min-h-9 items-center rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">حذف</a>
+                            {% endif %}
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Mobile Cards -->
+    <div class="grid grid-cols-1 gap-3 md:hidden">
+        {% for u in page_obj %}
+        <article class="atelier-card atelier-hover p-4">
+            <div class="flex items-start justify-between gap-2">
+                <a
+                    href="{% url 'dashboard-user-detail' u.pk %}"
+                    data-modal-url="{% url 'dashboard-user-detail' u.pk %}"
+                    data-modal-mode="view"
+                    data-modal-size="sm"
+                    class="min-w-0 flex-1 focus-visible:outline-none focus-visible:underline"
+                >
+                    <p class="truncate text-sm font-bold text-secondary hover:text-primary">{{ u.full_name|default:"بدون اسم" }}</p>
+                    <p class="truncate font-mono text-xs text-secondary/65" dir="ltr">{{ u.email }}</p>
+                </a>
+                <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold {% if u.is_active %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-red-200 bg-red-50 text-red-700{% endif %}">
+                    {% if u.is_active %}نشط{% else %}معطل{% endif %}
+                </span>
+            </div>
+            <div class="mt-3 flex items-center gap-2 border-t border-secondary/8 pt-3">
+                <a href="{% url 'dashboard-user-detail' u.pk %}" data-modal-url="{% url 'dashboard-user-detail' u.pk %}" data-modal-mode="view" data-modal-size="sm" class="atelier-action-btn flex min-h-10 flex-1 items-center justify-center rounded-xl border border-secondary/12 bg-surface text-xs font-bold text-secondary">عرض</a>
+                {% if not u.is_superuser or request.user.is_superuser %}
+                <a href="{% url 'dashboard-user-edit' u.pk %}" data-modal-url="{% url 'dashboard-user-edit' u.pk %}" data-modal-mode="form" data-modal-size="sm" class="atelier-action-btn flex min-h-10 flex-1 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">تعديل</a>
+                {% if u.pk != request.user.pk %}
+                <a href="{% url 'dashboard-user-delete' u.pk %}" data-modal-url="{% url 'dashboard-user-delete' u.pk %}" data-modal-mode="delete" data-modal-size="sm" class="atelier-action-btn flex min-h-10 flex-1 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-xs font-bold text-red-700">حذف</a>
+                {% endif %}
+                {% endif %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+
+    {% include "dashboard/_pagination.html" %}
+    {% else %}
+    <div class="atelier-card p-10 text-center text-sm text-secondary/70">
+        لا توجد حسابات مطابقة لخيارات البحث الحالية.
+    </div>
+    {% endif %}
+</section>
+
+{% include "dashboard/_modal_shell.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/dashboard-modals.js' %}" defer></script>
+{% endblock %}

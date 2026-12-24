@@ -1,0 +1,235 @@
+{% load static %}
+<div data-modal-meta data-modal-mode="view" data-modal-size="lg" class="flex max-h-[88dvh] flex-col">
+    <!-- Modal Header -->
+    <div class="flex items-start justify-between gap-3 border-b border-secondary/10 px-6 py-4">
+        <div class="min-w-0">
+            <p class="mb-1 flex items-center gap-2 text-[11px] font-bold tracking-wide text-primary">
+                <span class="h-px w-5 bg-gold" aria-hidden="true"></span>
+                <span>تفاصيل المنتج</span>
+            </p>
+            <h1 id="dashboard-modal-title" class="truncate font-display text-xl font-bold text-secondary">
+                {{ product.name_ar }}
+            </h1>
+        </div>
+        <button
+            type="button"
+            data-modal-close
+            aria-label="إغلاق النافذة"
+            class="atelier-action-btn flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-secondary/12 bg-surface text-secondary/70 hover:border-primary/30 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+
+    <!-- Modal Body -->
+    <div class="space-y-6 overflow-y-auto px-6 py-5">
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-12">
+            <!-- Portrait Frame -->
+            <div class="sm:col-span-5">
+                <div class="atelier-thumb-hover aspect-[3/4] overflow-hidden rounded-2xl border border-secondary/10 bg-background">
+                    <img
+                        src="{% if product.image %}{{ product.image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+                        alt="{{ product.name_ar }}"
+                        width="360"
+                        height="480"
+                        class="h-full w-full object-cover"
+                        onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                    />
+                </div>
+            </div>
+
+            <!-- Metadata -->
+            <div class="min-w-0 space-y-4 sm:col-span-7">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold {% if product.is_active %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-red-200 bg-red-50 text-red-700{% endif %}">
+                        {% if product.is_active %}نشط في المتجر{% else %}مخفي / غير نشط{% endif %}
+                    </span>
+                    <span class="inline-flex items-center rounded-full border border-primary/20 bg-primary/8 px-3 py-1 text-xs font-bold text-primary">
+                        {{ product.category.full_path }}
+                    </span>
+                </div>
+
+                {% if product.name_en %}
+                <p class="text-sm font-medium text-secondary/70" dir="ltr">{{ product.name_en }}</p>
+                {% endif %}
+
+                <!-- Dual Pricing -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="rounded-xl border border-secondary/10 bg-background/70 p-3.5">
+                        <p class="text-[11px] font-bold text-secondary/65">السعر (ريال سعودي)</p>
+                        <p class="mt-1 text-lg font-extrabold text-primary tabular-nums">{{ display_sar }}</p>
+                    </div>
+                    <div class="rounded-xl border border-secondary/10 bg-background/70 p-3.5">
+                        <p class="text-[11px] font-bold text-secondary/65">المعادل (ريال يمني)</p>
+                        <p class="mt-1 text-lg font-extrabold text-secondary tabular-nums">{{ display_yer }}</p>
+                    </div>
+                </div>
+
+                <dl class="grid grid-cols-2 gap-3 text-xs">
+                    <div class="rounded-xl border border-secondary/8 bg-surface p-3">
+                        <dt class="font-bold text-secondary/60">المعرف (Slug)</dt>
+                        <dd class="mt-1 truncate font-mono font-bold text-secondary" dir="ltr">{{ product.slug }}</dd>
+                    </div>
+                    <div class="rounded-xl border border-secondary/8 bg-surface p-3">
+                        <dt class="font-bold text-secondary/60">المفضلات</dt>
+                        <dd class="mt-1 font-bold text-secondary tabular-nums">{{ product.favorites_count|default:0 }}</dd>
+                    </div>
+                    <div class="rounded-xl border border-secondary/8 bg-surface p-3">
+                        <dt class="font-bold text-secondary/60">تاريخ الإنشاء</dt>
+                        <dd class="mt-1 font-bold text-secondary tabular-nums" dir="ltr">{{ product.created_at|date:"Y-m-d H:i" }}</dd>
+                    </div>
+                    <div class="rounded-xl border border-secondary/8 bg-surface p-3">
+                        <dt class="font-bold text-secondary/60">آخر تحديث</dt>
+                        <dd class="mt-1 font-bold text-secondary tabular-nums" dir="ltr">{{ product.updated_at|date:"Y-m-d H:i" }}</dd>
+                    </div>
+                </dl>
+
+                {% if product.description_ar %}
+                <div class="rounded-xl border border-secondary/10 bg-background/55 p-3.5">
+                    <p class="mb-1 text-xs font-bold text-secondary/65">الوصف (عربي)</p>
+                    <p class="whitespace-pre-line text-sm leading-relaxed text-secondary/85">{{ product.description_ar }}</p>
+                </div>
+                {% endif %}
+
+                {% if product.description_en %}
+                <div class="rounded-xl border border-secondary/10 bg-background/55 p-3.5">
+                    <p class="mb-1 text-xs font-bold text-secondary/65">الوصف (إنجليزي)</p>
+                    <p class="whitespace-pre-line text-xs leading-relaxed text-secondary/80" dir="ltr">{{ product.description_en }}</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Additional Gallery Images Manager -->
+        <div class="border-t border-secondary/10 pt-5">
+            <div class="mb-3 flex items-center justify-between gap-2">
+                <h2 class="font-display text-base font-bold text-secondary">
+                    الصور الإضافية للمنتج
+                    <span class="ms-1 text-xs font-normal text-secondary/65 tabular-nums">({{ gallery_images|length }})</span>
+                </h2>
+            </div>
+
+            {% if gallery_images %}
+            <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {% for img in gallery_images %}
+                <div class="atelier-hover group relative overflow-hidden rounded-xl border border-secondary/10 bg-background">
+                    <div class="atelier-thumb-hover aspect-[3/4]">
+                        <img
+                            src="{{ img.image.url }}"
+                            alt="{{ img.alt_text|default:product.name_ar }}"
+                            width="180"
+                            height="240"
+                            class="h-full w-full object-cover"
+                            onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                        />
+                    </div>
+                    <div class="flex items-center justify-between gap-1.5 border-t border-secondary/8 bg-surface px-2.5 py-2 text-[11px]">
+                        <span class="truncate text-secondary/70 tabular-nums">#{{ img.display_order }}</span>
+                        <form
+                            method="post"
+                            action="{% url 'dashboard-product-image-delete' product.pk img.pk %}"
+                            data-modal-form
+                        >
+                            {% csrf_token %}
+                            <button
+                                type="submit"
+                                class="atelier-action-btn cursor-pointer rounded-lg px-2 py-1 font-bold text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                            >
+                                حذف
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="mb-4 rounded-xl border border-secondary/10 bg-background/60 p-3 text-center text-xs text-secondary/65">
+                لا توجد صور إضافية لهذا المنتج بعد.
+            </p>
+            {% endif %}
+
+            <!-- Add New Gallery Image Form -->
+            <form
+                method="post"
+                action="{% url 'dashboard-product-image-add' product.pk %}"
+                enctype="multipart/form-data"
+                data-modal-form
+                class="rounded-xl border border-secondary/10 bg-background/55 p-4"
+            >
+                {% csrf_token %}
+                <p class="mb-3 text-xs font-bold text-secondary">إضافة صورة جديدة للمعرض</p>
+                {% if image_form.non_field_errors %}
+                <div class="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-bold text-red-700" role="alert">
+                    {{ image_form.non_field_errors|striptags }}
+                </div>
+                {% endif %}
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                    <div class="sm:col-span-5" data-field-group>
+                        <label for="{{ image_form.image.id_for_label }}" class="mb-1 block text-xs font-bold text-secondary/75">الصورة</label>
+                        {{ image_form.image }}
+                        {% if image_form.image.errors %}
+                        <p id="err-gallery-image" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ image_form.image.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="sm:col-span-4" data-field-group>
+                        <label for="{{ image_form.alt_text.id_for_label }}" class="mb-1 block text-xs font-bold text-secondary/75">وصف مختصر</label>
+                        {{ image_form.alt_text }}
+                        {% if image_form.alt_text.errors %}
+                        <p id="err-gallery-alt" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ image_form.alt_text.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="sm:col-span-3" data-field-group>
+                        <label for="{{ image_form.display_order.id_for_label }}" class="mb-1 block text-xs font-bold text-secondary/75">الترتيب</label>
+                        {{ image_form.display_order }}
+                        {% if image_form.display_order.errors %}
+                        <p id="err-gallery-order" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ image_form.display_order.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="mt-3 flex justify-end">
+                    <button
+                        type="submit"
+                        class="atelier-action-btn inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-surface hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                        <span>رفع صورة للمعرض</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Footer -->
+    <div class="flex flex-wrap items-center justify-between gap-2.5 border-t border-secondary/10 bg-background/45 px-6 py-4">
+        <a
+            href="{{ product.get_absolute_url }}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="atelier-action-btn inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-secondary/15 bg-surface px-4 py-2 text-xs font-bold text-secondary hover:border-primary/35 hover:text-primary"
+        >
+            <span>معاينة في المتجر</span>
+            <span aria-hidden="true">↗</span>
+        </a>
+        <div class="flex flex-wrap items-center gap-2">
+            <a
+                href="{% url 'dashboard-product-edit' product.pk %}"
+                data-modal-url="{% url 'dashboard-product-edit' product.pk %}"
+                data-modal-mode="form"
+                data-modal-size="lg"
+                class="atelier-action-btn inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-surface hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+                <span>تعديل المنتج</span>
+            </a>
+            <a
+                href="{% url 'dashboard-product-delete' product.pk %}"
+                data-modal-url="{% url 'dashboard-product-delete' product.pk %}"
+                data-modal-mode="delete"
+                data-modal-size="sm"
+                class="atelier-action-btn inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+            >
+                <span>حذف</span>
+            </a>
+        </div>
+    </div>
+</div>

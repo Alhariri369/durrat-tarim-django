@@ -3,6 +3,7 @@
 @source "../../templates";
 @source "../../static/js";
 @source "../../support";
+@source "../../dashboard";
 
 @theme static {
     /* --- Font tokens --- */

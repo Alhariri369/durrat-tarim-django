@@ -1,5 +1,7 @@
 {% extends "base.html" %} {% block content %}
-<section class="mx-auto max-w-7xl px-4 py-10 sm:px-6 md:py-14 lg:px-8">
+<section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+    {% include "dashboard/_nav.html" %}
+
     <!-- Header -->
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -11,7 +13,7 @@
         </div>
         <a
             href="{% url 'dashboard' %}"
-            class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-secondary/15 bg-surface px-4 py-2.5 text-sm font-bold text-secondary transition-colors hover:border-primary/35 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            class="atelier-action-btn inline-flex min-h-11 items-center gap-2 rounded-xl border border-secondary/15 bg-surface px-4 py-2.5 text-sm font-bold text-secondary hover:border-primary/35 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
             <span>العودة للوحة التحكم</span>
             <span aria-hidden="true">→</span>
@@ -179,7 +181,7 @@
         {% if page_obj.object_list %}
         <div class="space-y-3">
             {% for err in page_obj %}
-            <details class="atelier-card group overflow-hidden">
+            <details class="atelier-card atelier-hover group overflow-hidden">
                 <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 p-4 sm:p-5 hover:bg-background/40">
                     <div class="min-w-0 flex-1 space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
@@ -283,7 +285,7 @@
                 </thead>
                 <tbody class="divide-y divide-secondary/8">
                     {% for entry in page_obj %}
-                    <tr>
+                    <tr class="atelier-row-hover">
                         <td class="whitespace-nowrap px-4 py-3 text-xs text-secondary/70 tabular-nums" dir="ltr">{{ entry.action_time|date:"Y-m-d H:i" }}</td>
                         <td class="whitespace-nowrap px-4 py-3">
                             <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold {% if entry.action_flag == 1 %}bg-emerald-100 text-emerald-800{% elif entry.action_flag == 2 %}bg-primary/10 text-primary{% else %}bg-red-100 text-red-700{% endif %}">

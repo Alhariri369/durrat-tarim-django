@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+    {% include "dashboard/_nav.html" %}
+
+    <!-- Header -->
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <p class="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary">
+                <span class="h-px w-6 bg-gold" aria-hidden="true"></span>
+                <span>شرائح الصفحة الرئيسية</span>
+            </p>
+            <h1 class="font-display text-2xl font-bold text-secondary sm:text-3xl">
+                العناصر المميزة
+                <span class="ms-2 inline-flex items-center rounded-full border border-secondary/12 bg-surface px-2.5 py-0.5 font-tajawal text-xs font-bold text-primary tabular-nums">{{ total_count }}</span>
+            </h1>
+        </div>
+        <a
+            href="{% url 'dashboard-featured-create' %}"
+            data-modal-url="{% url 'dashboard-featured-create' %}"
+            data-modal-mode="form"
+            data-modal-size="lg"
+            class="atelier-action-btn inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-surface hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>إضافة عنصر مميز</span>
+        </a>
+    </div>
+
+    <!-- Mini KPI Strip -->
+    <div class="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">إجمالي الشرائح</p>
+            <p class="mt-1 text-2xl font-extrabold text-primary tabular-nums">{{ total_count }}</p>
+        </div>
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">ظاهرة حالياً</p>
+            <p class="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">{{ visible_count }}</p>
+        </div>
+        <div class="atelier-card atelier-hover p-4">
+            <p class="text-[11px] font-bold text-secondary/65">بانرات مخصصة</p>
+            <p class="mt-1 text-2xl font-extrabold text-secondary tabular-nums">{{ banner_count }}</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <form method="get" action="{% url 'dashboard-featured' %}" class="atelier-card mb-6 p-4 sm:p-5">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+                <label for="feat-q" class="mb-1 block text-xs font-bold text-secondary/75">بحث</label>
+                <input
+                    id="feat-q"
+                    type="search"
+                    name="q"
+                    value="{{ filters.q }}"
+                    placeholder="اسم المنتج أو العنوان الترويجي…"
+                    class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3.5 py-2 text-sm text-secondary placeholder:text-secondary/45 focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                />
+            </div>
+            <div>
+                <label for="feat-type" class="mb-1 block text-xs font-bold text-secondary/75">نوع العرض</label>
+                <select id="feat-type" name="slide_type" class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3 py-2 text-sm text-secondary focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                    <option value="">الكل</option>
+                    <option value="product" {% if filters.slide_type == 'product' %}selected{% endif %}>منتج من المتجر</option>
+                    <option value="banner" {% if filters.slide_type == 'banner' %}selected{% endif %}>بانر مخصص</option>
+                </select>
+            </div>
+            <div>
+                <label for="feat-vis" class="mb-1 block text-xs font-bold text-secondary/75">الظهور</label>
+                <select id="feat-vis" name="visibility" class="min-h-10 w-full rounded-xl border border-secondary/15 bg-background/70 px-3 py-2 text-sm text-secondary focus:border-primary focus:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                    <option value="">الكل</option>
+                    <option value="visible" {% if filters.visibility == 'visible' %}selected{% endif %}>الظاهرة فقط</option>
+                    <option value="hidden" {% if filters.visibility == 'hidden' %}selected{% endif %}>المخفية فقط</option>
+                </select>
+            </div>
+        </div>
+        <div class="mt-3.5 flex flex-wrap items-center gap-2">
+            <button type="submit" class="atelier-action-btn inline-flex min-h-10 cursor-pointer items-center rounded-xl bg-primary px-5 py-2 text-xs font-bold text-surface hover:bg-primary/90">تطبيق</button>
+            <a href="{% url 'dashboard-featured' %}" class="atelier-action-btn inline-flex min-h-10 items-center rounded-xl border border-secondary/15 px-4 py-2 text-xs font-bold text-secondary/75 hover:bg-background">مسح</a>
+            <span class="ms-auto text-xs text-secondary/65 tabular-nums">المعروض: {{ slides|length }}</span>
+        </div>
+    </form>
+
+    {% if slides %}
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {% for slide in slides %}
+        <article class="atelier-card atelier-hover flex flex-col overflow-hidden">
+            <a
+                href="{% url 'dashboard-featured-detail' slide.pk %}"
+                data-modal-url="{% url 'dashboard-featured-detail' slide.pk %}"
+                data-modal-mode="view"
+                class="atelier-thumb-hover relative block aspect-[16/10] bg-background"
+            >
+                {% if slide.product and slide.product.image %}
+                <img src="{{ slide.product.image.url }}" alt="{{ slide.product.name_ar }}" width="480" height="300" loading="lazy" class="h-full w-full object-cover" onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';" />
+                {% elif slide.banner_image %}
+                <img src="{{ slide.banner_image.url }}" alt="{{ slide.headline_ar|default:'بانر' }}" width="480" height="300" loading="lazy" class="h-full w-full object-cover" onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';" />
+                {% else %}
+                <img src="{% static 'images/product-placeholder.svg' %}" alt="" width="480" height="300" class="h-full w-full object-cover" />
+                {% endif %}
+
+                <div class="absolute start-3 top-3 flex flex-wrap items-center gap-1.5">
+                    <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-subtle {% if slide.slide_type == 'banner' %}border-amber-200 bg-amber-50/95 text-amber-800{% else %}border-primary/25 bg-surface/95 text-primary{% endif %}">
+                        {% if slide.slide_type == 'banner' %}بانر{% else %}منتج{% endif %}
+                    </span>
+                    <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-subtle {% if slide.is_visible_on_storefront %}border-emerald-200 bg-emerald-50/95 text-emerald-800{% else %}border-red-200 bg-red-50/95 text-red-700{% endif %}">
+                        {% if slide.is_visible_on_storefront %}ظاهر{% else %}مخفي{% endif %}
+                    </span>
+                </div>
+
+                <span class="absolute end-3 top-3 rounded-lg border border-secondary/15 bg-surface/92 px-2 py-0.5 text-[11px] font-bold text-secondary tabular-nums">
+                    #{{ slide.display_order }}
+                </span>
+            </a>
+
+            <div class="flex flex-1 flex-col p-4">
+                <h2 class="line-clamp-1 font-display text-base font-bold text-secondary">
+                    {% if slide.product %}{{ slide.product.name_ar }}{% else %}{{ slide.headline_ar|default:"بانر مخصص" }}{% endif %}
+                </h2>
+                {% if slide.subtitle_ar %}
+                <p class="mt-1 line-clamp-2 text-xs text-secondary/70">{{ slide.subtitle_ar }}</p>
+                {% elif slide.link_url %}
+                <p class="mt-1 truncate font-mono text-[11px] text-primary" dir="ltr">{{ slide.link_url }}</p>
+                {% endif %}
+
+                <div class="mt-auto flex flex-wrap items-center gap-1.5 pt-4">
+                    <form method="post" action="{% url 'dashboard-featured-toggle-hidden' slide.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+                        <button
+                            type="submit"
+                            class="atelier-action-btn inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-secondary/15 bg-background px-3 py-1.5 text-xs font-bold text-secondary hover:border-primary/35 hover:text-primary"
+                        >
+                            {% if slide.is_hidden %}إظهار{% else %}إخفاء{% endif %}
+                        </button>
+                    </form>
+                    <a href="{% url 'dashboard-featured-edit' slide.pk %}" data-modal-url="{% url 'dashboard-featured-edit' slide.pk %}" data-modal-mode="form" data-modal-size="lg" class="atelier-action-btn inline-flex min-h-9 items-center rounded-lg border border-primary/20 bg-primary/8 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-surface">تعديل</a>
+                    <a href="{% url 'dashboard-featured-delete' slide.pk %}" data-modal-url="{% url 'dashboard-featured-delete' slide.pk %}" data-modal-mode="delete" data-modal-size="sm" class="atelier-action-btn ms-auto inline-flex min-h-9 items-center rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">حذف</a>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="atelier-card p-10 text-center">
+        <p class="text-sm font-bold text-secondary/75">لا توجد عناصر مميزة حالياً.</p>
+        <a
+            href="{% url 'dashboard-featured-create' %}"
+            data-modal-url="{% url 'dashboard-featured-create' %}"
+            data-modal-mode="form"
+            data-modal-size="lg"
+            class="atelier-action-btn mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-surface hover:bg-primary/90"
+        >
+            + إضافة أول عنصر مميز
+        </a>
+    </div>
+    {% endif %}
+</section>
+
+{% include "dashboard/_modal_shell.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/dashboard-modals.js' %}" defer></script>
+{% endblock %}

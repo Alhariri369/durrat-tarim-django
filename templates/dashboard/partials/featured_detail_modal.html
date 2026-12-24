@@ -1,0 +1,100 @@
+{% load static %}
+<div data-modal-meta data-modal-mode="view" data-modal-size="md" class="flex max-h-[88dvh] flex-col">
+    <div class="flex items-start justify-between gap-3 border-b border-secondary/10 px-6 py-4">
+        <div class="min-w-0">
+            <p class="mb-1 flex items-center gap-2 text-[11px] font-bold tracking-wide text-primary">
+                <span class="h-px w-5 bg-gold" aria-hidden="true"></span>
+                <span>تفاصيل العنصر المميز</span>
+            </p>
+            <h1 id="dashboard-modal-title" class="truncate font-display text-xl font-bold text-secondary">
+                {% if slide.product %}{{ slide.product.name_ar }}{% else %}{{ slide.headline_ar|default:"بانر مخصص" }}{% endif %}
+            </h1>
+        </div>
+        <button
+            type="button"
+            data-modal-close
+            aria-label="إغلاق النافذة"
+            class="atelier-action-btn flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-secondary/12 bg-surface text-secondary/70 hover:border-primary/30 hover:text-primary"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+
+    <div class="space-y-4 overflow-y-auto px-6 py-5">
+        <div class="atelier-thumb-hover aspect-[16/9] overflow-hidden rounded-2xl border border-secondary/10 bg-background">
+            {% if slide.product and slide.product.image %}
+            <img src="{{ slide.product.image.url }}" alt="{{ slide.product.name_ar }}" width="640" height="360" class="h-full w-full object-cover" onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';" />
+            {% elif slide.banner_image %}
+            <img src="{{ slide.banner_image.url }}" alt="{{ slide.headline_ar|default:'بانر' }}" width="640" height="360" class="h-full w-full object-cover" onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';" />
+            {% else %}
+            <img src="{% static 'images/product-placeholder.svg' %}" alt="" width="640" height="360" class="h-full w-full object-cover" />
+            {% endif %}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-full border px-3 py-1 text-xs font-bold {% if slide.slide_type == 'banner' %}border-amber-200 bg-amber-50 text-amber-800{% else %}border-primary/20 bg-primary/8 text-primary{% endif %}">
+                {{ slide.get_slide_type_display }}
+            </span>
+            <span class="rounded-full border px-3 py-1 text-xs font-bold {% if slide.is_visible_on_storefront %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-red-200 bg-red-50 text-red-700{% endif %}">
+                {% if slide.is_visible_on_storefront %}ظاهر في الرئيسية{% else %}مخفي حالياً{% endif %}
+            </span>
+            <span class="rounded-full border border-secondary/12 bg-background px-3 py-1 text-xs font-bold text-secondary/80 tabular-nums">
+                ترتيب: {{ slide.display_order }}
+            </span>
+        </div>
+
+        <dl class="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+            {% if slide.headline_ar %}
+            <div class="rounded-xl border border-secondary/10 bg-background/55 p-3">
+                <dt class="font-bold text-secondary/60">العنوان الترويجي (عربي)</dt>
+                <dd class="mt-1 font-bold text-secondary">{{ slide.headline_ar }}</dd>
+            </div>
+            {% endif %}
+            {% if slide.subtitle_ar %}
+            <div class="rounded-xl border border-secondary/10 bg-background/55 p-3">
+                <dt class="font-bold text-secondary/60">العنوان الفرعي (عربي)</dt>
+                <dd class="mt-1 text-secondary/85">{{ slide.subtitle_ar }}</dd>
+            </div>
+            {% endif %}
+            {% if slide.link_url %}
+            <div class="rounded-xl border border-secondary/10 bg-background/55 p-3 sm:col-span-2">
+                <dt class="font-bold text-secondary/60">رابط التوجيه</dt>
+                <dd class="mt-1 break-all font-mono text-primary" dir="ltr">{{ slide.link_url }}</dd>
+            </div>
+            {% endif %}
+            <div class="rounded-xl border border-secondary/10 bg-surface p-3">
+                <dt class="font-bold text-secondary/60">إظهار النصوص</dt>
+                <dd class="mt-1 text-secondary/85">
+                    العنوان: {% if slide.show_headline %}نعم{% else %}لا{% endif %} · الفرعي: {% if slide.show_subtitle %}نعم{% else %}لا{% endif %}
+                </dd>
+            </div>
+            <div class="rounded-xl border border-secondary/10 bg-surface p-3">
+                <dt class="font-bold text-secondary/60">آخر تحديث</dt>
+                <dd class="mt-1 font-bold text-secondary tabular-nums" dir="ltr">{{ slide.updated_at|date:"Y-m-d H:i" }}</dd>
+            </div>
+        </dl>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-end gap-2 border-t border-secondary/10 bg-background/45 px-6 py-4">
+        <a
+            href="{% url 'dashboard-featured-edit' slide.pk %}"
+            data-modal-url="{% url 'dashboard-featured-edit' slide.pk %}"
+            data-modal-mode="form"
+            data-modal-size="lg"
+            class="atelier-action-btn inline-flex min-h-10 items-center rounded-xl bg-primary px-4 py-2 text-xs font-bold text-surface hover:bg-primary/90"
+        >
+            تعديل
+        </a>
+        <a
+            href="{% url 'dashboard-featured-delete' slide.pk %}"
+            data-modal-url="{% url 'dashboard-featured-delete' slide.pk %}"
+            data-modal-mode="delete"
+            data-modal-size="sm"
+            class="atelier-action-btn inline-flex min-h-10 items-center rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-100"
+        >
+            حذف
+        </a>
+    </div>
+</div>

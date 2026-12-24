@@ -174,6 +174,165 @@ html.js-reveal .reveal:not(.revealed) {
     animation: favoriteRingBurst 0.42s var(--ease-out-expo) forwards;
 }
 
+/* ---------- Dashboard Gentle Hover Primitives ---------- */
+.atelier-hover {
+    transition:
+        transform 0.24s var(--ease-out-expo),
+        border-color 0.2s ease,
+        box-shadow 0.24s var(--ease-out-expo),
+        background-color 0.2s ease;
+}
+
+.atelier-hover:hover {
+    border-color: var(--surface-border-hover);
+    box-shadow: 0 12px 28px -8px color-mix(in srgb, var(--color-secondary) 11%, transparent);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .atelier-hover:hover {
+        transform: translateY(-2px);
+    }
+}
+
+.atelier-row-hover {
+    transition:
+        background-color 0.18s ease,
+        box-shadow 0.18s ease;
+}
+
+.atelier-row-hover:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 4.5%, var(--color-surface));
+    box-shadow: inset -3px 0 0 0 var(--color-gold);
+}
+
+[dir="ltr"] .atelier-row-hover:hover {
+    box-shadow: inset 3px 0 0 0 var(--color-gold);
+}
+
+.atelier-action-btn {
+    transition:
+        transform 0.18s var(--ease-out-expo),
+        background-color 0.18s ease,
+        border-color 0.18s ease,
+        color 0.18s ease,
+        box-shadow 0.18s ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .atelier-action-btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+    }
+}
+
+.atelier-thumb-hover {
+    overflow: hidden;
+}
+
+.atelier-thumb-hover img {
+    transition: transform 0.42s var(--ease-out-expo);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .atelier-thumb-hover:hover img,
+    .atelier-hover:hover .atelier-thumb-hover img,
+    .atelier-row-hover:hover .atelier-thumb-hover img {
+        transform: scale(1.045);
+    }
+}
+
+/* ---------- Native <dialog> Pop-Up Modal (Top-Layer Entry & Exit) ---------- */
+dialog.atelier-modal {
+    margin: auto;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--color-secondary) 12%, transparent);
+    border-radius: 1.25rem;
+    background-color: var(--color-surface);
+    color: var(--color-secondary);
+    box-shadow:
+        0 24px 60px -12px color-mix(in srgb, var(--color-secondary) 24%, transparent),
+        0 8px 20px -8px color-mix(in srgb, var(--color-primary) 12%, transparent);
+    width: min(94vw, 44rem);
+    max-width: 94vw;
+    max-height: min(90dvh, 860px);
+    overflow: hidden;
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: var(--ease-out-expo);
+    transition-behavior: allow-discrete;
+}
+
+dialog.atelier-modal[data-modal-size="sm"] {
+    width: min(94vw, 30rem);
+}
+
+dialog.atelier-modal[data-modal-size="lg"] {
+    width: min(94vw, 54rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    dialog.atelier-modal {
+        transform: translateY(10px) scale(0.985);
+    }
+}
+
+dialog.atelier-modal[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+dialog.atelier-modal:modal {
+    overscroll-behavior: contain;
+}
+
+dialog.atelier-modal::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: rgb(31 22 41 / 0);
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+    transition-property: background-color, backdrop-filter, display, overlay;
+    transition-duration: 0.24s;
+    transition-timing-function: var(--ease-out-expo);
+    transition-behavior: allow-discrete;
+}
+
+dialog.atelier-modal[open]:not([data-closing]) {
+    opacity: 1;
+}
+
+@starting-style {
+    dialog.atelier-modal[open]:not([data-closing]) {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    dialog.atelier-modal[open]:not([data-closing]) {
+        transform: translateY(0) scale(1);
+    }
+
+    @starting-style {
+        dialog.atelier-modal[open]:not([data-closing]) {
+            transform: translateY(10px) scale(0.985);
+        }
+    }
+}
+
+dialog.atelier-modal[open]:not([data-closing])::backdrop {
+    background-color: rgb(31 22 41 / 0.44);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+@starting-style {
+    dialog.atelier-modal[open]:not([data-closing])::backdrop {
+        background-color: rgb(31 22 41 / 0);
+        backdrop-filter: blur(0px);
+        -webkit-backdrop-filter: blur(0px);
+    }
+}
+
 /* ---------- Reduced Motion Compliance ---------- */
 @media (prefers-reduced-motion: reduce) {
     .fav-pop,
@@ -193,9 +352,19 @@ html.js-reveal .reveal:not(.revealed) {
     }
 
     .img-zoom img,
-    .img-zoom:hover img {
+    .img-zoom:hover img,
+    .atelier-hover,
+    .atelier-hover:hover,
+    .atelier-action-btn,
+    .atelier-action-btn:hover,
+    .atelier-thumb-hover img,
+    .atelier-thumb-hover:hover img {
         transform: none !important;
-        transition: none !important;
+    }
+
+    dialog.atelier-modal,
+    dialog.atelier-modal::backdrop {
+        transition-duration: 0.1s !important;
     }
 
     .toast-animate {
@@ -208,6 +377,10 @@ html.js-reveal .reveal:not(.revealed) {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
     }
+}
+
+[data-modal-standalone] [data-modal-meta] {
+    max-height: none;
 }
 
 [data-slide][hidden] {

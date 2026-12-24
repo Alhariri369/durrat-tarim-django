@@ -1,0 +1,165 @@
+<div data-modal-meta data-modal-mode="form" data-modal-size="lg" class="flex max-h-[88dvh] flex-col">
+    <div class="flex items-start justify-between gap-3 border-b border-secondary/10 px-6 py-4">
+        <div class="min-w-0">
+            <p class="mb-1 flex items-center gap-2 text-[11px] font-bold tracking-wide text-primary">
+                <span class="h-px w-5 bg-gold" aria-hidden="true"></span>
+                <span>إعدادات درة تريم</span>
+            </p>
+            <h1 id="dashboard-modal-title" class="truncate font-display text-xl font-bold text-secondary">
+                تعديل إعدادات المتجر
+            </h1>
+        </div>
+        <button
+            type="button"
+            data-modal-close
+            aria-label="إغلاق النافذة"
+            class="atelier-action-btn flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-secondary/12 bg-surface text-secondary/70 hover:border-primary/30 hover:text-primary"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+
+    <form method="post" action="{{ action_url }}" data-modal-form class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {% csrf_token %}
+        <div class="space-y-6 overflow-y-auto px-6 py-5">
+            {% if form.non_field_errors %}
+            <div class="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-bold text-red-700" role="alert">
+                {{ form.non_field_errors|striptags }}
+            </div>
+            {% endif %}
+
+            <!-- Exchange Rate & Contact -->
+            <div class="rounded-xl border border-secondary/10 bg-background/50 p-4 space-y-4">
+                <h2 class="font-display text-base font-bold text-secondary">العملة ومعلومات التواصل</h2>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div data-field-group>
+                        <label for="{{ form.sar_to_yer_rate.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                            سعر صرف الريال (ر.ي)
+                        </label>
+                        {{ form.sar_to_yer_rate }}
+                        <p data-rate-sample class="mt-1 text-[11px] font-bold text-primary tabular-nums"></p>
+                        {% if form.sar_to_yer_rate.errors %}
+                        <p id="err-set-rate" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.sar_to_yer_rate.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div data-field-group>
+                        <label for="{{ form.whatsapp_number.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">رقم واتساب الدولي</label>
+                        {{ form.whatsapp_number }}
+                        {% if form.whatsapp_number.errors %}
+                        <p id="err-set-wa" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.whatsapp_number.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div data-field-group>
+                        <label for="{{ form.local_phone.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">رقم الجوال المحلي</label>
+                        {{ form.local_phone }}
+                        {% if form.local_phone.errors %}
+                        <p id="err-set-phone" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.local_phone.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div data-field-group>
+                        <label for="{{ form.address_ar.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">العنوان (عربي)</label>
+                        {{ form.address_ar }}
+                        {% if form.address_ar.errors %}
+                        <p id="err-set-addr-ar" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.address_ar.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                    <div data-field-group>
+                        <label for="{{ form.address_en.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">العنوان (إنجليزي)</label>
+                        {{ form.address_en }}
+                        {% if form.address_en.errors %}
+                        <p id="err-set-addr-en" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.address_en.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Light Theme Colors -->
+            <div class="rounded-xl border border-secondary/10 bg-background/50 p-4 space-y-3">
+                <h2 class="font-display text-base font-bold text-secondary">ألوان الهوية — الوضع الفاتح</h2>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {% for item in light_color_fields %}
+                    <div data-hex-group data-field-group class="rounded-xl border border-secondary/10 bg-surface p-3">
+                        <label for="{{ item.field.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">{{ item.field.label }}</label>
+                        <div class="flex items-center gap-2.5">
+                            <input
+                                type="color"
+                                value="{{ item.picker_value }}"
+                                aria-label="{{ item.field.label }}"
+                                class="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-secondary/15 bg-transparent p-0.5"
+                            />
+                            {{ item.field }}
+                        </div>
+                        {% if item.field.errors %}
+                        <p id="err-{{ item.field.name }}" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ item.field.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Dark Theme Colors -->
+            <div class="rounded-xl border border-secondary/10 bg-background/50 p-4 space-y-3">
+                <h2 class="font-display text-base font-bold text-secondary">ألوان الهوية — الوضع الداكن</h2>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {% for item in dark_color_fields %}
+                    <div data-hex-group data-field-group class="rounded-xl border border-secondary/10 bg-surface p-3">
+                        <label for="{{ item.field.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">{{ item.field.label }}</label>
+                        <div class="flex items-center gap-2.5">
+                            <input
+                                type="color"
+                                value="{{ item.picker_value }}"
+                                aria-label="{{ item.field.label }}"
+                                class="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-secondary/15 bg-transparent p-0.5"
+                            />
+                            {{ item.field }}
+                        </div>
+                        {% if item.field.errors %}
+                        <p id="err-{{ item.field.name }}" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ item.field.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Contact Limits & Retention -->
+            <div class="rounded-xl border border-secondary/10 bg-background/50 p-4 space-y-3">
+                <h2 class="font-display text-base font-bold text-secondary">حدود التواصل والتحليلات</h2>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div data-field-group>
+                        <label for="{{ form.contact_cooldown_seconds.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">التبريد بين الرسائل (ثانية)</label>
+                        {{ form.contact_cooldown_seconds }}
+                        {% if form.contact_cooldown_seconds.errors %}
+                        <p id="err-set-cooldown" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.contact_cooldown_seconds.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                    <div data-field-group>
+                        <label for="{{ form.contact_daily_limit.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">الحد اليومي للرسائل</label>
+                        {{ form.contact_daily_limit }}
+                        {% if form.contact_daily_limit.errors %}
+                        <p id="err-set-daily" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.contact_daily_limit.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                    <div data-field-group>
+                        <label for="{{ form.analytics_retention_days.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">الاحتفاظ بالتحليلات (يوم)</label>
+                        {{ form.analytics_retention_days }}
+                        {% if form.analytics_retention_days.errors %}
+                        <p id="err-set-retention" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.analytics_retention_days.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-secondary/10 bg-background/45 px-6 py-4">
+            <button type="button" data-modal-close class="atelier-action-btn inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-secondary/15 bg-surface px-5 py-2.5 text-sm font-bold text-secondary hover:border-primary/35 hover:text-primary">إلغاء</button>
+            <button type="submit" class="atelier-action-btn inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-surface hover:bg-primary/90">حفظ الإعدادات</button>
+        </div>
+    </form>
+</div>

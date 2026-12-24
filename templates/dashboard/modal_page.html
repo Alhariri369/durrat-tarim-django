@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+    {% include "dashboard/_nav.html" %}
+    <div class="mb-4">
+        <a
+            href="{{ back_url }}"
+            class="atelier-action-btn inline-flex min-h-10 items-center gap-2 rounded-xl border border-secondary/15 bg-surface px-4 py-2 text-xs font-bold text-secondary hover:border-primary/35 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+            <span>العودة للقائمة</span>
+            <span aria-hidden="true">→</span>
+        </a>
+    </div>
+    <div
+        data-modal-standalone
+        data-back-url="{{ back_url }}"
+        class="atelier-card overflow-hidden"
+    >
+        {% include modal_fragment_template %}
+    </div>
+</section>
+{% include "dashboard/_modal_shell.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/dashboard-modals.js' %}" defer></script>
+{% endblock %}

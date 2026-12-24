@@ -1,0 +1,167 @@
+{% load static %}
+<div data-modal-meta data-modal-mode="form" data-modal-size="lg" class="flex max-h-[88dvh] flex-col">
+    <div class="flex items-start justify-between gap-3 border-b border-secondary/10 px-6 py-4">
+        <div class="min-w-0">
+            <p class="mb-1 flex items-center gap-2 text-[11px] font-bold tracking-wide text-primary">
+                <span class="h-px w-5 bg-gold" aria-hidden="true"></span>
+                <span>{% if is_edit %}تحديث بيانات المنتج{% else %}إضافة قطعة جديدة{% endif %}</span>
+            </p>
+            <h1 id="dashboard-modal-title" class="truncate font-display text-xl font-bold text-secondary">
+                {{ modal_title }}
+            </h1>
+        </div>
+        <button
+            type="button"
+            data-modal-close
+            aria-label="إغلاق النافذة"
+            class="atelier-action-btn flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-secondary/12 bg-surface text-secondary/70 hover:border-primary/30 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+
+    <form
+        method="post"
+        action="{{ action_url }}"
+        enctype="multipart/form-data"
+        data-modal-form
+        class="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+        {% csrf_token %}
+        <div class="space-y-4 overflow-y-auto px-6 py-5">
+            {% if form.non_field_errors %}
+            <div class="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-bold text-red-700" role="alert">
+                {{ form.non_field_errors|striptags }}
+            </div>
+            {% endif %}
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div data-field-group>
+                    <label for="{{ form.name_ar.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                        الاسم (عربي) <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.name_ar }}
+                    {% if form.name_ar.errors %}
+                    <p id="err-name-ar" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.name_ar.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+
+                <div data-field-group>
+                    <label for="{{ form.name_en.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                        الاسم (إنجليزي)
+                    </label>
+                    {{ form.name_en }}
+                    {% if form.name_en.errors %}
+                    <p id="err-name-en" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.name_en.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div data-field-group>
+                    <label for="{{ form.slug.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                        المعرف (Slug) <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.slug }}
+                    {% if form.slug.errors %}
+                    <p id="err-slug" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.slug.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+
+                <div data-field-group>
+                    <label for="{{ form.category.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                        التصنيف النهائي <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.category }}
+                    {% if form.category.errors %}
+                    <p id="err-category" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.category.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+
+                <div data-field-group>
+                    <label for="{{ form.price_sar.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                        السعر (ر.س) <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.price_sar }}
+                    {% if form.price_sar.errors %}
+                    <p id="err-price" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.price_sar.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Main Image with Live Preview -->
+            <div class="rounded-xl border border-secondary/10 bg-background/50 p-4" data-field-group>
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+                    <div class="h-28 w-21 shrink-0 overflow-hidden rounded-xl border border-secondary/12 bg-surface">
+                        <img
+                            data-image-preview="product-main"
+                            src="{% if is_edit and product.image %}{{ product.image.url }}{% else %}{% static 'images/product-placeholder.svg' %}{% endif %}"
+                            alt="معاينة صورة المنتج"
+                            width="84"
+                            height="112"
+                            class="h-full w-full object-cover"
+                            onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
+                        />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <label for="{{ form.image.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                            الصورة الرئيسية {% if not is_edit %}<span class="text-red-600">*</span>{% endif %}
+                        </label>
+                        {{ form.image }}
+                        <p class="mt-1 text-[11px] text-secondary/60">
+                            صيغ JPG / PNG / WEBP — بحد أقصى 5 م.ب وأبعاد مثالية 3:4.
+                        </p>
+                        {% if form.image.errors %}
+                        <p id="err-image" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.image.errors|striptags }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div data-field-group>
+                    <label for="{{ form.description_ar.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                        الوصف (عربي)
+                    </label>
+                    {{ form.description_ar }}
+                    {% if form.description_ar.errors %}
+                    <p id="err-desc-ar" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.description_ar.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+
+                <div data-field-group>
+                    <label for="{{ form.description_en.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
+                        الوصف (إنجليزي)
+                    </label>
+                    {{ form.description_en }}
+                    {% if form.description_en.errors %}
+                    <p id="err-desc-en" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.description_en.errors|striptags }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-secondary/10 bg-background/55 px-4 py-3 text-sm font-bold text-secondary">
+                {{ form.is_active }}
+                <span>إظهار المنتج في المتجر (نشط)</span>
+            </label>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-secondary/10 bg-background/45 px-6 py-4">
+            <button
+                type="button"
+                data-modal-close
+                class="atelier-action-btn inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-secondary/15 bg-surface px-5 py-2.5 text-sm font-bold text-secondary hover:border-primary/35 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+                إلغاء
+            </button>
+            <button
+                type="submit"
+                class="atelier-action-btn inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-surface hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            >
+                {{ submit_label }}
+            </button>
+        </div>
+    </form>
+</div>
