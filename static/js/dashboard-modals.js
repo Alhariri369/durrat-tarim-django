@@ -322,7 +322,7 @@
         };
         probe.onerror = () => {
           URL.revokeObjectURL(objectUrl);
-          setFeedback(false, 'تعذر قراءة الصورة. تأكدي من أن الملف صورة صالحة وغير تالف.');
+          setFeedback(false, 'تعذر قراءة الصورة. تأكد من أن الملف صورة صالحة وغير تالف.');
         };
         probe.src = objectUrl;
       });
@@ -642,7 +642,7 @@
       }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
-      showErrorShell('تعذر الاتصال بالخادم. تحققي من الاتصال ثم أعيدي المحاولة.', url);
+      showErrorShell('تعذر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.', url);
     }
   }
 

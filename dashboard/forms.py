@@ -189,7 +189,7 @@ class DashboardProductForm(forms.ModelForm):
         )
         self.fields["category"].queryset = leaf_qs
         self.fields["category"]._path_map = path_map
-        self.fields["category"].empty_label = "— اختاري التصنيف —"
+        self.fields["category"].empty_label = "— اختر التصنيف —"
 
     def clean_image(self):
         image = self.cleaned_data.get("image")
@@ -288,7 +288,7 @@ class DashboardCategoryForm(forms.ModelForm):
         required=False,
         label="التصنيف الأب",
         empty_label="— تصنيف رئيسي (المستوى الأعلى) —",
-        help_text="اتركيه فارغاً ليكون تصنيفاً رئيسياً. التصنيفات التي تحتوي على منتجات لا يمكن أن تكون أباً.",
+        help_text="اتركه فارغاً ليكون تصنيفاً رئيسياً. التصنيفات التي تحتوي على منتجات لا يمكن أن تكون أباً.",
         widget=forms.Select(attrs={"class": SELECT_CSS}),
     )
 
@@ -452,7 +452,7 @@ class DashboardFeaturedForm(forms.ModelForm):
             .select_related("category")
             .order_by("-created_at")
         )
-        self.fields["product"].empty_label = "— اختاري منتجاً من المتجر —"
+        self.fields["product"].empty_label = "— اختر منتجاً من المتجر —"
 
     def clean_banner_image(self):
         image = self.cleaned_data.get("banner_image")

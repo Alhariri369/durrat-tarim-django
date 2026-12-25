@@ -42,7 +42,7 @@ SITE_IMAGE_SPECS: dict[str, dict] = {
         "where_used": "الشريط العلوي، التذييل، وصفحات تسجيل الدخول وإنشاء الحساب",
         "recommended_size": "400×520 بكسل",
         "aspect_label": "عمودي أو مربع (خلفية شفافة)",
-        "hint": "استخدمي ملف PNG أو WEBP بخلفية شفافة بدون خلفية بيضاء حتى يظهر الشعار بشكل أنيق في الشريط العلوي والتذييل.",
+        "hint": "استخدم ملف PNG أو WEBP بخلفية شفافة بدون خلفية بيضاء حتى يظهر الشعار بشكل أنيق في الشريط العلوي والتذييل.",
         "default_static": "images/logo-gold-transparent.png",
         "preview_aspect_class": "h-20 w-20",
         "checkerboard": True,
@@ -59,7 +59,7 @@ SITE_IMAGE_SPECS: dict[str, dict] = {
         "where_used": "الخلفية العريضة أعلى الصفحة الرئيسية خلف شريط العروض",
         "recommended_size": "1920×1080 بكسل",
         "aspect_label": "أفقي عريض (16:9)",
-        "hint": "ارفعي صورة أفقية عريضة عالية الدقة وهادئة الألوان. يُمنع رفع صور طولية من الجوال لأنها تتمدد وتشوّه أعلى الصفحة.",
+        "hint": "ارفع صورة أفقية عريضة عالية الدقة وهادئة الألوان. يُمنع رفع صور طولية من الجوال لأنها تتمدد وتشوّه أعلى الصفحة.",
         "default_static": "images/hero-bg.webp",
         "preview_aspect_class": "aspect-video w-full",
         "checkerboard": False,
@@ -76,7 +76,7 @@ SITE_IMAGE_SPECS: dict[str, dict] = {
         "where_used": "البطاقة الجانبية في أعلى الصفحة الرئيسية عند عدم تفعيل أي عنصر مميز",
         "recommended_size": "800×1000 بكسل",
         "aspect_label": "عمودي (4:5)",
-        "hint": "اختاري صورة طولية واضحة لأجمل قطعة أو قماش (بنسبة 4:5). الصور العريضة تُقص من الجانبين.",
+        "hint": "اختر صورة طولية واضحة لأجمل قطعة أو قماش (بنسبة 4:5). الصور العريضة تُقص من الجانبين.",
         "default_static": "images/hero-showcase.webp",
         "preview_aspect_class": "aspect-4/5 w-24",
         "checkerboard": False,
@@ -215,14 +215,14 @@ def validate_site_image(file_obj, field_name: str):
         valid_exts = CONTENT_TYPE_MAP.get(file_obj.content_type)
         if valid_exts and ext not in valid_exts:
             raise ValidationError(
-                "نوع الملف لا يتطابق مع امتداده. تأكدي من أن الملف صورة صالحة."
+                "نوع الملف لا يتطابق مع امتداده. تأكد من أن الملف صورة صالحة."
             )
 
     try:
         width, height = get_image_dimensions(file_obj)
     except Exception as exc:
         raise ValidationError(
-            "تعذر قراءة الصورة. تأكدي من أن الملف صورة صالحة وغير تالف."
+            "تعذر قراءة الصورة. تأكد من أن الملف صورة صالحة وغير تالف."
         ) from exc
 
     if not width or not height:

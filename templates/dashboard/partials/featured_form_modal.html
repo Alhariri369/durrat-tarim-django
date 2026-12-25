@@ -56,7 +56,7 @@
             <!-- Product Section -->
             <div data-slide-section="product" class="rounded-xl border border-secondary/10 bg-background/45 p-4" data-field-group>
                 <label for="{{ form.product.id_for_label }}" class="mb-1.5 block text-xs font-bold text-secondary/80">
-                    اختاري المنتج <span class="text-red-600">*</span>
+                    اختر المنتج <span class="text-red-600">*</span>
                 </label>
                 {{ form.product }}
                 {% if form.product.errors %}
@@ -94,7 +94,7 @@
                         رابط التوجيه عند النقر (اختياري)
                     </label>
                     {{ form.link_url }}
-                    <p class="mt-1 text-[11px] text-secondary/60">اتركيه فارغاً لبانر ثابت، أو أدخلي رابطاً يبدأ بـ / أو https://</p>
+                    <p class="mt-1 text-[11px] text-secondary/60">اتركه فارغاً لبانر ثابت، أو أدخل رابطاً يبدأ بـ / أو https://</p>
                     {% if form.link_url.errors %}
                     <p id="err-feat-link" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.link_url.errors|striptags }}</p>
                     {% endif %}

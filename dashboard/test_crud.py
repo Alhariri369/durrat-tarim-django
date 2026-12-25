@@ -1,5 +1,6 @@
 """Comprehensive tests for custom /dashboard/ pop-up CRUD pages and endpoints."""
 
+import re
 import shutil
 import tempfile
 from decimal import Decimal
@@ -11,7 +12,7 @@ from django.conf import settings
 from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
@@ -76,13 +77,13 @@ class _DashboardMediaTestCase(TestCase):
         cls.staff = User.objects.create_user(
             email="staff-crud@example.com",
             password="Strong-Password-123!",
-            full_name="موظفة إدارة",
+            full_name="موظف إدارة",
             is_staff=True,
         )
         cls.superuser = User.objects.create_superuser(
             email="super-crud@example.com",
             password="Strong-Password-123!",
-            full_name="مديرة النظام",
+            full_name="مدير النظام",
         )
 
 
@@ -868,7 +869,7 @@ class DashboardUsersCRUDAndSecurityTests(_DashboardMediaTestCase):
         )
         self_lock = self.client.post(
             reverse("dashboard-user-edit", args=[self.staff.pk]),
-            {"full_name": "موظفة", "is_active": "", "is_staff": ""},
+            {"full_name": "موظف", "is_active": "", "is_staff": ""},
             **AJAX_HEADERS,
         )
         self.assertEqual(self_lock.status_code, 422)
@@ -1176,3 +1177,33 @@ class DashboardStoreSettingsTests(_DashboardMediaTestCase):
             )
         self.assertEqual(r6.status_code, 422)
         self.assertFalse(bool(StoreSettings.get_current().site_logo))
+
+
+class DashboardArabicVoiceTests(SimpleTestCase):
+    """Ensure staff-facing admin and dashboard copy addresses male staff."""
+
+    FEMININE_STAFF_RE = re.compile(
+        r"(?:أنتِ|انتِ|متأكدة|يمكنكِ|اختاري|ارفعي|اتركيه|اتركيها|تأكدي|استخدمي|"
+        r"عدّلي|عدلي|حددي|أضيفي|اضيفي|تحققي|أعيدي|اعيدي|أدخلي|ادخلي|ضعي|قومي|"
+        r"تصفحي|راجعي)"
+    )
+
+    def test_admin_and_dashboard_copy_has_no_feminine_staff_address(self):
+        base = Path(settings.BASE_DIR)
+        targets = [
+            base / "dashboard" / "forms.py",
+            base / "dashboard" / "views.py",
+            base / "catalog" / "image_storage.py",
+            base / "catalog" / "admin.py",
+            base / "static" / "js" / "dashboard-modals.js",
+            *sorted((base / "templates" / "dashboard").rglob("*.html")),
+        ]
+        offenders = []
+        for path in targets:
+            text = path.read_text(encoding="utf-8")
+            for line_no, line in enumerate(text.splitlines(), 1):
+                match = self.FEMININE_STAFF_RE.search(line)
+                if match:
+                    rel = path.relative_to(base).as_posix()
+                    offenders.append(f"{rel}:{line_no}: {match.group(0)}")
+        self.assertEqual(offenders, [])
