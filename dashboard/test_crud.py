@@ -300,6 +300,215 @@ class DashboardProductsCRUDTests(_DashboardMediaTestCase):
             ).exists()
         )
 
+    def test_product_create_with_multiple_secondary_images(self):
+        create_url = reverse("dashboard-product-create")
+        get_resp = self.client.get(create_url, **AJAX_HEADERS)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'name="gallery_images"')
+        self.assertContains(get_resp, "multiple")
+
+        resp = self.client.post(
+            create_url,
+            {
+                "name_ar": "جلابية مطرزة بالذهب",
+                "name_en": "Gold Embroidered Jalabiya",
+                "slug": "gold-embroidered-jalabiya",
+                "category": str(self.leaf_cat.pk),
+                "price_sar": "390.00",
+                "image": _make_image("main-jalabiya.png"),
+                "gallery_images": [
+                    _make_image("g1.png"),
+                    _make_image("g2.png"),
+                    _make_image("g3.png"),
+                ],
+                "is_active": "on",
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()["ok"])
+
+        created = Product.objects.get(slug="gold-embroidered-jalabiya")
+        gallery = list(created.images.order_by("display_order", "id"))
+        self.assertEqual(len(gallery), 3)
+        self.assertEqual([img.display_order for img in gallery], [0, 1, 2])
+        for img in gallery:
+            self.assertTrue((Path(settings.MEDIA_ROOT) / img.image.name).exists())
+        self.assertTrue(
+            LogEntry.objects.filter(
+                object_id=str(created.pk), action_flag=ADDITION
+            ).exists()
+        )
+
+    def test_product_create_gallery_validation_and_upload_failure_rollback(self):
+        create_url = reverse("dashboard-product-create")
+        initial_products = Product.objects.count()
+        initial_images = ProductImage.objects.count()
+
+        # Invalid secondary image (unsupported extension) -> 422 and zero rows created
+        bad_file = SimpleUploadedFile(
+            "not-an-image.txt", b"plain text", content_type="text/plain"
+        )
+        bad_resp = self.client.post(
+            create_url,
+            {
+                "name_ar": "منتج بصورة تالفة",
+                "slug": "bad-gallery-product",
+                "category": str(self.leaf_cat.pk),
+                "price_sar": "210.00",
+                "image": _make_image("valid-main.png"),
+                "gallery_images": [_make_image("valid-sub.png"), bad_file],
+                "is_active": "on",
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(bad_resp.status_code, 422)
+        self.assertContains(bad_resp, "err-gallery-images", status_code=422)
+        self.assertEqual(Product.objects.count(), initial_products)
+        self.assertEqual(ProductImage.objects.count(), initial_images)
+
+        # Mid-batch upload failure -> rolls back Product + earlier ProductImage and cleans up files
+        original_save = ProductImage.save
+        call_count = {"n": 0}
+
+        def flaky_gallery_save(instance, *args, **kwargs):
+            call_count["n"] += 1
+            if call_count["n"] == 2:
+                raise OSError("simulated storage failure on second gallery image")
+            return original_save(instance, *args, **kwargs)
+
+        existing_files = set(Path(settings.MEDIA_ROOT).rglob("*"))
+        with patch.object(ProductImage, "save", autospec=True, side_effect=flaky_gallery_save):
+            fail_resp = self.client.post(
+                create_url,
+                {
+                    "name_ar": "منتج يفشل أثناء الرفع",
+                    "slug": "flaky-gallery-product",
+                    "category": str(self.leaf_cat.pk),
+                    "price_sar": "300.00",
+                    "image": _make_image("main-flaky.png"),
+                    "gallery_images": [
+                        _make_image("sub1-flaky.png"),
+                        _make_image("sub2-flaky.png"),
+                    ],
+                    "is_active": "on",
+                },
+                **AJAX_HEADERS,
+            )
+        self.assertEqual(fail_resp.status_code, 422)
+        self.assertContains(fail_resp, "err-gallery-images", status_code=422)
+        self.assertEqual(Product.objects.count(), initial_products)
+        self.assertEqual(ProductImage.objects.count(), initial_images)
+        after_files = {p for p in Path(settings.MEDIA_ROOT).rglob("*") if p.is_file()}
+        before_files = {p for p in existing_files if p.is_file()}
+        self.assertEqual(after_files, before_files)
+
+    def test_product_edit_manage_existing_delete_reorder_and_append_gallery(self):
+        img_keep = ProductImage.objects.create(
+            product=self.product,
+            image=_make_image("keep.png"),
+            alt_text="الزاوية الأمامية",
+            display_order=0,
+        )
+        img_del = ProductImage.objects.create(
+            product=self.product,
+            image=_make_image("remove.png"),
+            alt_text="صورة للحذف",
+            display_order=2,
+        )
+        del_path = Path(settings.MEDIA_ROOT) / img_del.image.name
+        keep_path = Path(settings.MEDIA_ROOT) / img_keep.image.name
+        self.assertTrue(del_path.exists())
+        self.assertTrue(keep_path.exists())
+
+        edit_url = reverse("dashboard-product-edit", args=[self.product.pk])
+        get_resp = self.client.get(edit_url, **AJAX_HEADERS)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'name="delete_gallery_ids"')
+        self.assertContains(get_resp, 'name="gallery_images"')
+
+        # Edit: delete img_del, update img_keep order & alt_text, append 2 new images
+        post_resp = self.client.post(
+            edit_url,
+            {
+                "name_ar": self.product.name_ar,
+                "name_en": self.product.name_en,
+                "slug": self.product.slug,
+                "category": str(self.leaf_cat.pk),
+                "price_sar": "275.00",
+                "is_active": "on",
+                "delete_gallery_ids": [str(img_del.pk)],
+                f"gallery_order_{img_keep.pk}": "4",
+                f"gallery_alt_{img_keep.pk}": "تطريز الكتف",
+                "gallery_images": [
+                    _make_image("new-a.png"),
+                    _make_image("new-b.png"),
+                ],
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(post_resp.status_code, 200)
+        self.assertTrue(post_resp.json()["ok"])
+
+        # Deleted image row and file are gone
+        self.assertFalse(ProductImage.objects.filter(pk=img_del.pk).exists())
+        self.assertFalse(del_path.exists())
+
+        # Kept image updated; newly appended images start at (max display_order + 1) = 5, 6
+        remaining = list(self.product.images.order_by("display_order", "id"))
+        self.assertEqual(len(remaining), 3)
+        self.assertEqual(remaining[0].pk, img_keep.pk)
+        self.assertEqual(remaining[0].display_order, 4)
+        self.assertEqual(remaining[0].alt_text, "تطريز الكتف")
+        self.assertEqual([img.display_order for img in remaining[1:]], [5, 6])
+        self.assertTrue(keep_path.exists())
+        for added in remaining[1:]:
+            self.assertTrue((Path(settings.MEDIA_ROOT) / added.image.name).exists())
+
+    def test_product_image_add_bulk_multifile_and_products_list_trigger(self):
+        add_url = reverse("dashboard-product-image-add", args=[self.product.pk])
+
+        # Bulk upload 2 images at once
+        resp = self.client.post(
+            add_url,
+            {
+                "image": [_make_image("bulk1.png"), _make_image("bulk2.png")],
+                "alt_text": "لقطة مقربة",
+                "display_order": "3",
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        self.assertTrue(payload["ok"])
+        self.assertIn(
+            reverse("dashboard-product-detail", args=[self.product.pk]),
+            payload["reload_modal_url"],
+        )
+
+        imgs = list(self.product.images.order_by("display_order", "id"))
+        self.assertEqual(len(imgs), 2)
+        self.assertEqual([img.display_order for img in imgs], [3, 4])
+        self.assertTrue(all(img.alt_text == "لقطة مقربة" for img in imgs))
+
+        # Mixed valid + invalid file -> 422 and zero new rows added
+        bad_file = SimpleUploadedFile(
+            "corrupt.png", b"not-a-valid-png", content_type="image/png"
+        )
+        bad_resp = self.client.post(
+            add_url,
+            {"image": [_make_image("ok3.png"), bad_file], "display_order": "5"},
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(bad_resp.status_code, 422)
+        self.assertEqual(self.product.images.count(), 2)
+
+        # Products list exposes interactive gallery pop-up trigger for desktop & mobile
+        list_resp = self.client.get(reverse("dashboard-products"))
+        self.assertEqual(list_resp.status_code, 200)
+        self.assertContains(list_resp, 'data-modal-scroll-to="#product-gallery-section"')
+        self.assertContains(list_resp, "2 إضافية")
+
 
 class DashboardCategoriesCRUDTests(_DashboardMediaTestCase):
     def setUp(self):

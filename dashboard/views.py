@@ -8,9 +8,11 @@ from django.contrib import messages
 from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.core.paginator import Paginator
-from django.db.models import Count, ProtectedError, Q, TextField, Value
+from django.db import transaction
+from django.db.models import Count, Max, ProtectedError, Q, TextField, Value
 from django.db.models.functions import Cast, Replace
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,6 +25,7 @@ from catalog.currency import format_sar, format_yer, invalidate_rate_cache
 from catalog.image_storage import (
     _cleanup_old_image,
     _require_durable_storage,
+    _validate_image,
 )
 from catalog.models import (
     HEX_COLOR_RE,
@@ -352,6 +355,35 @@ def products_list(request):
     return render(request, "dashboard/products.html", context)
 
 
+def _arabic_gallery_count(count: int) -> str:
+    """Natural Arabic label for a count of secondary gallery images."""
+    if count == 1:
+        return "صورة إضافية واحدة"
+    if count == 2:
+        return "صورتين إضافيتين"
+    if 3 <= count <= 10:
+        return f"{count} صور إضافية"
+    return f"{count} صورة إضافية"
+
+
+def _validate_gallery_files(files: list[UploadedFile]) -> list[str]:
+    """Validate all uploaded secondary product images via Pillow before any save."""
+    errors: list[str] = []
+    multi = len(files) > 1
+    for file_obj in files:
+        try:
+            _validate_image(file_obj)
+        except ValidationError as exc:
+            msg = " ".join(exc.messages)
+            errors.append(f"«{file_obj.name}»: {msg}" if multi else msg)
+    return errors
+
+
+def _next_gallery_order(product: Product) -> int:
+    max_order = product.images.aggregate(max_order=Max("display_order"))["max_order"]
+    return 0 if max_order is None else max_order + 1
+
+
 @staff_member_required
 def product_detail(request, pk: int):
     product = get_object_or_404(
@@ -361,7 +393,12 @@ def product_detail(request, pk: int):
         pk=pk,
     )
     gallery_images = list(product.images.all())
-    image_form = DashboardProductImageForm()
+    next_order = (
+        max((img.display_order for img in gallery_images), default=-1) + 1
+        if gallery_images
+        else 0
+    )
+    image_form = DashboardProductImageForm(initial={"display_order": next_order})
     context = {
         "product": product,
         "display_sar": format_sar(product.price_sar),
@@ -381,17 +418,86 @@ def product_detail(request, pk: int):
 
 @staff_member_required
 def product_create(request):
+    gallery_errors: list[str] = []
     if request.method == "POST":
         form = DashboardProductForm(request.POST, request.FILES)
-        if form.is_valid():
-            product = _save_form_with_safe_image(form, image_field_name="image")
-            if product is not None:
-                _log_admin_action(request, product, ADDITION, "إضافة منتج من لوحة التحكم")
-                return _modal_success(
-                    request,
-                    f"تمت إضافة المنتج «{product.name_ar}» بنجاح.",
-                    reverse("dashboard-products"),
-                )
+        gallery_files = [
+            f
+            for f in request.FILES.getlist("gallery_images")
+            if isinstance(f, UploadedFile)
+        ]
+        form_valid = form.is_valid()
+        gallery_errors = _validate_gallery_files(gallery_files)
+
+        if form_valid and not gallery_errors:
+            has_main_upload = isinstance(form.cleaned_data.get("image"), UploadedFile)
+            storage_ok = True
+            if has_main_upload or gallery_files:
+                try:
+                    _require_durable_storage()
+                except RuntimeError:
+                    logger.exception("Durable storage check failed while creating Product")
+                    if has_main_upload:
+                        form.add_error("image", IMAGE_UPLOAD_ERROR_MESSAGE)
+                    else:
+                        gallery_errors.append(IMAGE_UPLOAD_ERROR_MESSAGE)
+                    storage_ok = False
+
+            if storage_ok:
+                saved_main_image_name = ""
+                created_gallery_names: list[str] = []
+                product = None
+                stage = "main"
+                try:
+                    with transaction.atomic():
+                        product = form.save(commit=True)
+                        saved_main_image_name = (
+                            product.image.name if product.image else ""
+                        )
+                        stage = "gallery"
+                        for idx, gallery_file in enumerate(gallery_files):
+                            p_img = ProductImage(
+                                product=product,
+                                image=gallery_file,
+                                display_order=idx,
+                            )
+                            p_img.save()
+                            if p_img.image and p_img.image.name:
+                                created_gallery_names.append(p_img.image.name)
+                except (requests.RequestException, OSError, RuntimeError):
+                    logger.exception(
+                        "Image upload failed during product_create (%s)", stage
+                    )
+                    if saved_main_image_name:
+                        _cleanup_old_image(
+                            saved_main_image_name, None, Product, field_name="image"
+                        )
+                    for img_name in created_gallery_names:
+                        _cleanup_old_image(
+                            img_name, None, ProductImage, field_name="image"
+                        )
+                    if stage == "main":
+                        form.add_error("image", IMAGE_UPLOAD_ERROR_MESSAGE)
+                    else:
+                        gallery_errors.append(IMAGE_UPLOAD_ERROR_MESSAGE)
+                    product = None
+
+                if product is not None:
+                    if gallery_files:
+                        count_label = _arabic_gallery_count(len(gallery_files))
+                        log_msg = f"إضافة منتج مع {count_label} من لوحة التحكم"
+                        success_msg = (
+                            f"تمت إضافة المنتج «{product.name_ar}» مع {count_label} بنجاح."
+                        )
+                    else:
+                        log_msg = "إضافة منتج من لوحة التحكم"
+                        success_msg = f"تمت إضافة المنتج «{product.name_ar}» بنجاح."
+                    _log_admin_action(request, product, ADDITION, log_msg)
+                    return _modal_success(
+                        request,
+                        success_msg,
+                        reverse("dashboard-products"),
+                    )
         status_code = 422
     else:
         form = DashboardProductForm()
@@ -403,6 +509,8 @@ def product_create(request):
         {
             "form": form,
             "is_edit": False,
+            "gallery_errors": gallery_errors,
+            "existing_gallery_items": [],
             "action_url": reverse("dashboard-product-create"),
             "modal_title": "إضافة منتج جديد",
             "submit_label": "حفظ المنتج",
@@ -417,21 +525,200 @@ def product_create(request):
 @staff_member_required
 def product_edit(request, pk: int):
     product = get_object_or_404(Product, pk=pk)
+    existing_gallery = list(product.images.all())
+    existing_by_id = {img.pk: img for img in existing_gallery}
+    gallery_errors: list[str] = []
+    selected_delete_ids: set[int] = set()
+    submitted_orders: dict[int, str] = {}
+    submitted_alts: dict[int, str] = {}
+
     if request.method == "POST":
         form = DashboardProductForm(request.POST, request.FILES, instance=product)
-        if form.is_valid():
-            saved = _save_form_with_safe_image(form, image_field_name="image")
-            if saved is not None:
-                _log_admin_action(request, saved, CHANGE, "تعديل منتج من لوحة التحكم")
-                return _modal_success(
-                    request,
-                    f"تم تحديث المنتج «{saved.name_ar}» بنجاح.",
-                    reverse("dashboard-products"),
+        gallery_files = [
+            f
+            for f in request.FILES.getlist("gallery_images")
+            if isinstance(f, UploadedFile)
+        ]
+
+        for raw_id in request.POST.getlist("delete_gallery_ids"):
+            if raw_id.isdigit():
+                img_id = int(raw_id)
+                if img_id in existing_by_id:
+                    selected_delete_ids.add(img_id)
+
+        parsed_updates: list[tuple[ProductImage, int, str]] = []
+        for img in existing_gallery:
+            order_key = f"gallery_order_{img.pk}"
+            alt_key = f"gallery_alt_{img.pk}"
+            raw_order = request.POST.get(order_key)
+            raw_alt = request.POST.get(alt_key)
+            if raw_order is not None:
+                submitted_orders[img.pk] = raw_order
+            if raw_alt is not None:
+                submitted_alts[img.pk] = raw_alt
+
+            if img.pk in selected_delete_ids:
+                continue
+
+            new_order = img.display_order
+            if raw_order is not None and raw_order.strip() != "":
+                try:
+                    parsed_order = int(raw_order.strip())
+                    if parsed_order < 0:
+                        raise ValueError("negative")
+                    new_order = parsed_order
+                except ValueError:
+                    gallery_errors.append(
+                        f"ترتيب الصورة الإضافية #{img.display_order} يجب أن يكون عدداً صحيحاً موجباً أو صفراً."
+                    )
+
+            new_alt = (
+                raw_alt.strip()[:250] if raw_alt is not None else img.alt_text
+            )
+            if new_order != img.display_order or new_alt != img.alt_text:
+                parsed_updates.append((img, new_order, new_alt))
+
+        form_valid = form.is_valid()
+        gallery_errors.extend(_validate_gallery_files(gallery_files))
+
+        if form_valid and not gallery_errors:
+            new_main_file = form.cleaned_data.get("image")
+            has_new_main = isinstance(new_main_file, UploadedFile)
+            old_main_image_name = None
+            if "image" in form.changed_data or not new_main_file:
+                old_main_image_name = (
+                    Product.objects.filter(pk=product.pk)
+                    .values_list("image", flat=True)
+                    .first()
                 )
+
+            storage_ok = True
+            if has_new_main or gallery_files:
+                try:
+                    _require_durable_storage()
+                except RuntimeError:
+                    logger.exception("Durable storage check failed while editing Product")
+                    if has_new_main:
+                        form.add_error("image", IMAGE_UPLOAD_ERROR_MESSAGE)
+                    else:
+                        gallery_errors.append(IMAGE_UPLOAD_ERROR_MESSAGE)
+                    storage_ok = False
+
+            if storage_ok:
+                saved = None
+                new_main_saved_name = ""
+                deleted_gallery_names: list[str] = []
+                created_gallery_names: list[str] = []
+                stage = "main"
+                try:
+                    with transaction.atomic():
+                        saved = form.save(commit=True)
+                        if has_new_main and saved.image:
+                            new_main_saved_name = saved.image.name
+
+                        stage = "gallery"
+                        if selected_delete_ids:
+                            to_delete_qs = saved.images.filter(
+                                pk__in=selected_delete_ids
+                            )
+                            deleted_gallery_names = [
+                                name
+                                for name in to_delete_qs.exclude(image="").values_list(
+                                    "image", flat=True
+                                )
+                                if name
+                            ]
+                            to_delete_qs.delete()
+
+                        for img, new_order, new_alt in parsed_updates:
+                            img.display_order = new_order
+                            img.alt_text = new_alt
+                            img.save(update_fields=["display_order", "alt_text"])
+
+                        if gallery_files:
+                            next_order = _next_gallery_order(saved)
+                            for idx, gallery_file in enumerate(gallery_files):
+                                p_img = ProductImage(
+                                    product=saved,
+                                    image=gallery_file,
+                                    display_order=next_order + idx,
+                                )
+                                p_img.save()
+                                if p_img.image and p_img.image.name:
+                                    created_gallery_names.append(p_img.image.name)
+                except (requests.RequestException, OSError, RuntimeError):
+                    logger.exception(
+                        "Image upload failed during product_edit (%s)", stage
+                    )
+                    if new_main_saved_name and new_main_saved_name != old_main_image_name:
+                        _cleanup_old_image(
+                            new_main_saved_name,
+                            old_main_image_name,
+                            Product,
+                            field_name="image",
+                        )
+                    for img_name in created_gallery_names:
+                        _cleanup_old_image(
+                            img_name, None, ProductImage, field_name="image"
+                        )
+                    if stage == "main":
+                        form.add_error("image", IMAGE_UPLOAD_ERROR_MESSAGE)
+                    else:
+                        gallery_errors.append(IMAGE_UPLOAD_ERROR_MESSAGE)
+                    saved = None
+
+                if saved is not None:
+                    if old_main_image_name:
+                        current_name = saved.image.name if saved.image else None
+                        if old_main_image_name != current_name:
+                            _cleanup_old_image(
+                                old_main_image_name,
+                                current_name,
+                                Product,
+                                field_name="image",
+                            )
+                    for img_name in set(deleted_gallery_names):
+                        _cleanup_old_image(
+                            img_name, None, ProductImage, field_name="image"
+                        )
+
+                    summary_parts: list[str] = []
+                    if gallery_files:
+                        summary_parts.append(
+                            f"إضافة {_arabic_gallery_count(len(gallery_files))}"
+                        )
+                    if selected_delete_ids:
+                        summary_parts.append(
+                            f"حذف {_arabic_gallery_count(len(selected_delete_ids))}"
+                        )
+                    log_suffix = (
+                        f" ({'، '.join(summary_parts)})" if summary_parts else ""
+                    )
+                    _log_admin_action(
+                        request,
+                        saved,
+                        CHANGE,
+                        f"تعديل منتج من لوحة التحكم{log_suffix}",
+                    )
+                    return _modal_success(
+                        request,
+                        f"تم تحديث المنتج «{saved.name_ar}» بنجاح.",
+                        reverse("dashboard-products"),
+                    )
         status_code = 422
     else:
         form = DashboardProductForm(instance=product)
         status_code = 200
+
+    existing_gallery_items = [
+        {
+            "obj": img,
+            "delete_checked": img.pk in selected_delete_ids,
+            "order_value": submitted_orders.get(img.pk, str(img.display_order)),
+            "alt_value": submitted_alts.get(img.pk, img.alt_text),
+        }
+        for img in existing_gallery
+    ]
 
     return _render_modal(
         request,
@@ -440,6 +727,8 @@ def product_edit(request, pk: int):
             "form": form,
             "product": product,
             "is_edit": True,
+            "gallery_errors": gallery_errors,
+            "existing_gallery_items": existing_gallery_items,
             "action_url": reverse("dashboard-product-edit", args=[product.pk]),
             "modal_title": f"تعديل المنتج: {product.name_ar}",
             "submit_label": "حفظ التعديلات",
@@ -512,24 +801,50 @@ def product_image_add(request, pk: int):
     )
     form = DashboardProductImageForm(request.POST, request.FILES)
     if form.is_valid():
+        uploaded_files = form.cleaned_data["image"]
+        alt_text = (form.cleaned_data.get("alt_text") or "").strip()
+        start_order = form.cleaned_data.get("display_order")
+        if start_order is None:
+            start_order = _next_gallery_order(product)
+
+        created_names: list[str] = []
         try:
             _require_durable_storage()
-            img = form.save(commit=False)
-            img.product = product
-            img.save()
+            with transaction.atomic():
+                for idx, file_obj in enumerate(uploaded_files):
+                    p_img = ProductImage(
+                        product=product,
+                        image=file_obj,
+                        alt_text=alt_text,
+                        display_order=start_order + idx,
+                    )
+                    p_img.save()
+                    if p_img.image and p_img.image.name:
+                        created_names.append(p_img.image.name)
+            count_label = _arabic_gallery_count(len(uploaded_files))
             _log_admin_action(
-                request, product, CHANGE, "إضافة صورة إضافية للمنتج من لوحة التحكم"
+                request,
+                product,
+                CHANGE,
+                f"إضافة {count_label} للمنتج من لوحة التحكم",
+            )
+            success_msg = (
+                "تمت إضافة الصورة الإضافية بنجاح."
+                if len(uploaded_files) == 1
+                else f"تمت إضافة {count_label} بنجاح."
             )
             return _modal_success(
                 request,
-                "تمت إضافة الصورة الإضافية بنجاح.",
+                success_msg,
                 reverse("dashboard-products"),
                 reload_modal_url=reverse("dashboard-product-detail", args=[product.pk]),
                 reload_modal_mode="view",
                 reload_modal_size="lg",
             )
         except (requests.RequestException, OSError, RuntimeError):
-            logger.exception("Image upload failed while adding ProductImage")
+            logger.exception("Image upload failed while adding ProductImage(s)")
+            for img_name in created_names:
+                _cleanup_old_image(img_name, None, ProductImage, field_name="image")
             form.add_error("image", IMAGE_UPLOAD_ERROR_MESSAGE)
 
     gallery_images = list(product.images.all())

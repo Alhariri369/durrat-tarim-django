@@ -13,6 +13,40 @@
   let activeAbortController = null;
   let supportsDisplayTransition;
   let needsParentReload = false;
+  const activePreviewUrls = new Set();
+
+  function revokePreviewUrls(urls = activePreviewUrls) {
+    urls.forEach((url) => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore already-revoked object URLs.
+      }
+      activePreviewUrls.delete(url);
+    });
+  }
+
+  function formatFileSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '';
+    if (bytes >= 1024 * 1024) {
+      return `${(bytes / (1024 * 1024)).toFixed(1)} م.ب`;
+    }
+    return `${Math.max(1, Math.round(bytes / 1024))} ك.ب`;
+  }
+
+  function arabicPendingCountLabel(count) {
+    if (count === 1) return 'تم اختيار صورة واحدة للرفع';
+    if (count === 2) return 'تم اختيار صورتين للرفع';
+    if (count >= 3 && count <= 10) return `تم اختيار ${count} صور للرفع`;
+    return `تم اختيار ${count} صورة للرفع`;
+  }
+
+  function arabicDeleteCountLabel(count) {
+    if (count === 1) return 'سيتم حذف صورة واحدة عند الحفظ';
+    if (count === 2) return 'سيتم حذف صورتين عند الحفظ';
+    if (count >= 3 && count <= 10) return `سيتم حذف ${count} صور عند الحفظ`;
+    return `سيتم حذف ${count} صورة عند الحفظ`;
+  }
 
   function canTransitionDisplay() {
     if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
@@ -51,6 +85,7 @@
   }
 
   function showLoadingShell() {
+    revokePreviewUrls();
     modalBody.innerHTML = `
       <div class="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
         <span class="inline-block h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true"></span>
@@ -198,6 +233,207 @@
       });
     });
 
+    // 4b. Multi-file gallery upload with live multi-thumbnail preview & DataTransfer sync
+    root.querySelectorAll('[data-gallery-upload]').forEach((container) => {
+      const input = container.querySelector('input[type="file"][data-gallery-input]');
+      const previewGrid = container.querySelector('[data-gallery-preview-grid]');
+      const pendingHeader = container.querySelector('[data-gallery-pending-header]');
+      const pendingCount = container.querySelector('[data-gallery-pending-count]');
+      const clearBtn = container.querySelector('[data-gallery-clear]');
+      if (!input || !previewGrid) return;
+
+      let selectedFiles = [];
+      let localUrls = [];
+
+      const syncInputFiles = () => {
+        if (typeof DataTransfer === 'undefined') return;
+        const dt = new DataTransfer();
+        selectedFiles.forEach((file) => dt.items.add(file));
+        input.files = dt.files;
+      };
+
+      const renderPreviews = () => {
+        revokePreviewUrls(localUrls);
+        localUrls = [];
+        previewGrid.replaceChildren();
+
+        const hasFiles = selectedFiles.length > 0;
+        previewGrid.classList.toggle('hidden', !hasFiles);
+        previewGrid.classList.toggle('grid', hasFiles);
+        if (pendingHeader) {
+          pendingHeader.classList.toggle('hidden', !hasFiles);
+          pendingHeader.classList.toggle('flex', hasFiles);
+        }
+        if (pendingCount) {
+          pendingCount.textContent = hasFiles ? arabicPendingCountLabel(selectedFiles.length) : '';
+        }
+        if (!hasFiles) return;
+
+        selectedFiles.forEach((file, index) => {
+          const objectUrl = URL.createObjectURL(file);
+          localUrls.push(objectUrl);
+          activePreviewUrls.add(objectUrl);
+
+          const card = document.createElement('div');
+          card.className =
+            'atelier-hover relative flex flex-col overflow-hidden rounded-xl border border-primary/25 bg-surface';
+
+          const media = document.createElement('div');
+          media.className = 'atelier-thumb-hover relative aspect-[3/4] bg-background';
+
+          const img = document.createElement('img');
+          img.src = objectUrl;
+          img.alt = file.name || `صورة جديدة ${index + 1}`;
+          img.className = 'h-full w-full object-cover';
+          media.appendChild(img);
+
+          const badge = document.createElement('span');
+          badge.className =
+            'absolute start-2 top-2 inline-flex items-center rounded-md bg-primary/90 px-1.5 py-0.5 text-[10px] font-bold text-surface tabular-nums';
+          badge.textContent = `جديدة #${index + 1}`;
+          media.appendChild(badge);
+
+          const footer = document.createElement('div');
+          footer.className =
+            'flex items-center justify-between gap-1.5 border-t border-secondary/8 bg-surface px-2 py-1.5';
+
+          const meta = document.createElement('div');
+          meta.className = 'min-w-0';
+
+          const nameEl = document.createElement('p');
+          nameEl.className = 'truncate text-[10px] font-bold text-secondary/80';
+          nameEl.setAttribute('dir', 'ltr');
+          nameEl.title = file.name;
+          nameEl.textContent = file.name;
+          meta.appendChild(nameEl);
+
+          const sizeText = formatFileSize(file.size);
+          if (sizeText) {
+            const sizeEl = document.createElement('p');
+            sizeEl.className = 'text-[10px] text-secondary/60 tabular-nums';
+            sizeEl.textContent = sizeText;
+            meta.appendChild(sizeEl);
+          }
+
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.setAttribute('aria-label', `إزالة الصورة ${file.name}`);
+          removeBtn.className =
+            'atelier-action-btn inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500';
+          removeBtn.innerHTML =
+            '<svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>';
+          removeBtn.addEventListener('click', () => {
+            selectedFiles = selectedFiles.filter((_, idx) => idx !== index);
+            syncInputFiles();
+            renderPreviews();
+          });
+
+          footer.appendChild(meta);
+          footer.appendChild(removeBtn);
+
+          card.appendChild(media);
+          card.appendChild(footer);
+          previewGrid.appendChild(card);
+        });
+      };
+
+      input.addEventListener('change', () => {
+        const incoming = Array.from(input.files || []);
+        if (!incoming.length) {
+          syncInputFiles();
+          return;
+        }
+        const seenKeys = new Set(
+          selectedFiles.map((f) => `${f.name}:${f.size}:${f.lastModified}`)
+        );
+        incoming.forEach((file) => {
+          const key = `${file.name}:${file.size}:${file.lastModified}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            selectedFiles.push(file);
+          }
+        });
+        syncInputFiles();
+        renderPreviews();
+      });
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          selectedFiles = [];
+          syncInputFiles();
+          renderPreviews();
+        });
+      }
+    });
+
+    // 4c. Existing gallery image delete toggles in Edit Product modal
+    const existingCards = root.querySelectorAll('[data-gallery-existing-card]');
+    if (existingCards.length) {
+      const deleteSummary = root.querySelector('[data-gallery-delete-summary]');
+      const syncExistingCards = () => {
+        let markedCount = 0;
+        existingCards.forEach((card) => {
+          const toggle = card.querySelector('[data-gallery-delete-toggle]');
+          if (!toggle) return;
+          const isMarked = toggle.checked;
+          if (isMarked) markedCount += 1;
+
+          card.classList.toggle('border-red-300', isMarked);
+          card.classList.toggle('bg-red-50/75', isMarked);
+          card.classList.toggle('ring-1', isMarked);
+          card.classList.toggle('ring-red-200', isMarked);
+          card.classList.toggle('border-secondary/10', !isMarked);
+          card.classList.toggle('bg-surface', !isMarked);
+
+          const media = card.querySelector('[data-gallery-existing-media]');
+          if (media) {
+            media.classList.toggle('opacity-45', isMarked);
+            media.classList.toggle('grayscale', isMarked);
+          }
+
+          const badge = card.querySelector('[data-gallery-delete-badge]');
+          if (badge) {
+            badge.classList.toggle('hidden', !isMarked);
+            badge.classList.toggle('inline-flex', isMarked);
+          }
+
+          const btn = card.querySelector('[data-gallery-delete-btn]');
+          if (btn) {
+            btn.classList.toggle('border-red-300', isMarked);
+            btn.classList.toggle('bg-red-600', isMarked);
+            btn.classList.toggle('text-surface', isMarked);
+            btn.classList.toggle('hover:bg-red-700', isMarked);
+            btn.classList.toggle('border-red-200', !isMarked);
+            btn.classList.toggle('bg-red-50', !isMarked);
+            btn.classList.toggle('text-red-700', !isMarked);
+            btn.classList.toggle('hover:bg-red-100', !isMarked);
+          }
+
+          const labelEl = card.querySelector('[data-gallery-delete-label]');
+          if (labelEl) {
+            labelEl.textContent = isMarked ? 'تراجع عن الحذف' : 'حذف';
+          }
+
+          card.querySelectorAll('[data-gallery-meta-input]').forEach((metaInput) => {
+            metaInput.disabled = isMarked;
+            metaInput.classList.toggle('opacity-50', isMarked);
+          });
+        });
+
+        if (deleteSummary) {
+          deleteSummary.classList.toggle('hidden', markedCount === 0);
+          deleteSummary.classList.toggle('inline-flex', markedCount > 0);
+          deleteSummary.textContent = markedCount > 0 ? arabicDeleteCountLabel(markedCount) : '';
+        }
+      };
+
+      existingCards.forEach((card) => {
+        const toggle = card.querySelector('[data-gallery-delete-toggle]');
+        if (toggle) toggle.addEventListener('change', syncExistingCards);
+      });
+      syncExistingCards();
+    }
+
     // 5. Live SAR -> YER conversion preview in Store Settings modal
     const rateInput = root.querySelector('[data-rate-input]');
     const rateSample = root.querySelector('[data-rate-sample]');
@@ -216,7 +452,9 @@
     // 6. Wire aria-invalid for server-rendered field errors
     root.querySelectorAll('[data-field-group]').forEach((group) => {
       const err = group.querySelector('[data-field-error]');
-      const input = group.querySelector('input, textarea, select');
+      const input =
+        group.querySelector('[data-gallery-input]') ||
+        group.querySelector('input, textarea, select');
       if (err && input) {
         input.setAttribute('aria-invalid', 'true');
         if (err.id) input.setAttribute('aria-describedby', err.id);
@@ -241,6 +479,7 @@
   }
 
   function renderModalHtml(html, fallbackMode, fallbackSize) {
+    revokePreviewUrls();
     modalBody.innerHTML = html;
     const rootMeta = modalBody.querySelector('[data-modal-meta]');
     if (rootMeta) {
@@ -253,7 +492,7 @@
     focusInitialControl();
   }
 
-  async function openModalFromUrl(url, { mode = 'form', size = '', notice = '' } = {}) {
+  async function openModalFromUrl(url, { mode = 'form', size = '', notice = '', scrollTo = '' } = {}) {
     if (!url) return;
 
     if (activeAbortController) {
@@ -298,6 +537,13 @@
       renderModalHtml(html, mode, size);
       if (notice) {
         showInlineModalNotice(notice);
+      }
+      if (scrollTo) {
+        const target = modalBody.querySelector(scrollTo);
+        if (target && typeof target.scrollIntoView === 'function') {
+          const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+          target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+        }
       }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -421,7 +667,8 @@
     const url = openTrigger.getAttribute('data-modal-url') || openTrigger.getAttribute('href');
     const mode = openTrigger.getAttribute('data-modal-mode') || 'form';
     const size = openTrigger.getAttribute('data-modal-size') || '';
-    openModalFromUrl(url, { mode, size });
+    const scrollTo = openTrigger.getAttribute('data-modal-scroll-to') || '';
+    openModalFromUrl(url, { mode, size, scrollTo });
   });
 
   // Form submission inside modal
@@ -445,6 +692,7 @@
 
   // Reset returnValue on close & sync underlying page if in-modal sub-actions mutated state
   dialog.addEventListener('close', () => {
+    revokePreviewUrls();
     dialog.returnValue = '';
     dialog.removeAttribute('data-closing');
     if (needsParentReload) {

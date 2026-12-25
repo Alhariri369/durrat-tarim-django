@@ -6,7 +6,7 @@ from django.db.models import Case, IntegerField, Q, Value, When
 
 from accounts.models import User
 from catalog.image_storage import _validate_image
-from catalog.models import Category, FeaturedProduct, Product, ProductImage, StoreSettings
+from catalog.models import Category, FeaturedProduct, Product, StoreSettings
 from support.models import Ticket
 
 INPUT_CSS = (
@@ -193,38 +193,88 @@ class DashboardProductForm(forms.ModelForm):
         return image
 
 
-class DashboardProductImageForm(forms.ModelForm):
-    class Meta:
-        model = ProductImage
-        fields = ("image", "alt_text", "display_order")
-        widgets = {
-            "image": forms.FileInput(
-                attrs={
-                    "class": FILE_CSS,
-                    "accept": "image/jpeg,image/png,image/webp",
-                    "data-image-input": "product-gallery",
-                }
-            ),
-            "alt_text": forms.TextInput(
-                attrs={
-                    "class": INPUT_CSS,
-                    "placeholder": "وصف مختصر للصورة (اختياري)…",
-                }
-            ),
-            "display_order": forms.NumberInput(
-                attrs={
-                    "class": f"{INPUT_CSS} tabular-nums",
-                    "dir": "ltr",
-                    "min": "0",
-                }
-            ),
-        }
+class MultiFileInput(forms.FileInput):
+    """FileInput subclass explicitly enabling multi-file selection in Django."""
+
+    allow_multiple_selected = True
+
+
+class MultiImageField(forms.FileField):
+    """Form field accepting one or more uploaded images validated via Pillow."""
+
+    widget = MultiFileInput
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultiFileInput)
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        single_clean = super().clean
+        if not data:
+            if self.required:
+                raise ValidationError("يرجى اختيار صورة واحدة على الأقل.")
+            return []
+        if isinstance(data, (list, tuple)):
+            cleaned = [single_clean(item, initial) for item in data if item]
+        else:
+            cleaned = [single_clean(data, initial)]
+        if not cleaned and self.required:
+            raise ValidationError("يرجى اختيار صورة واحدة على الأقل.")
+        return cleaned
+
+
+class DashboardProductImageForm(forms.Form):
+    image = MultiImageField(
+        label="الصور الإضافية",
+        required=True,
+        widget=MultiFileInput(
+            attrs={
+                "class": FILE_CSS,
+                "accept": "image/jpeg,image/png,image/webp",
+                "multiple": True,
+                "data-gallery-input": "product-detail-gallery",
+            }
+        ),
+    )
+    alt_text = forms.CharField(
+        label="وصف مختصر",
+        max_length=250,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": INPUT_CSS,
+                "placeholder": "وصف مختصر للصور (اختياري)…",
+            }
+        ),
+    )
+    display_order = forms.IntegerField(
+        label="ترتيب البداية",
+        min_value=0,
+        required=False,
+        widget=forms.NumberInput(
+            attrs={
+                "class": f"{INPUT_CSS} tabular-nums",
+                "dir": "ltr",
+                "min": "0",
+                "placeholder": "تلقائي",
+            }
+        ),
+    )
 
     def clean_image(self):
-        image = self.cleaned_data.get("image")
-        if isinstance(image, UploadedFile):
-            _validate_image(image)
-        return image
+        files = self.cleaned_data.get("image") or []
+        errors: list[str] = []
+        multi = len(files) > 1
+        for file_obj in files:
+            if isinstance(file_obj, UploadedFile):
+                try:
+                    _validate_image(file_obj)
+                except ValidationError as exc:
+                    msg = " ".join(exc.messages)
+                    errors.append(f"«{file_obj.name}»: {msg}" if multi else msg)
+        if errors:
+            raise ValidationError(errors)
+        return files
 
 
 class DashboardCategoryForm(forms.ModelForm):

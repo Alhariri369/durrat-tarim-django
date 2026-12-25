@@ -288,7 +288,7 @@ dialog.atelier-modal:modal {
 dialog.atelier-modal::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
-    background-color: rgb(31 22 41 / 0);
+    background-color: transparent;
     backdrop-filter: blur(0px);
     -webkit-backdrop-filter: blur(0px);
     transition-property: background-color, backdrop-filter, display, overlay;
@@ -320,14 +320,14 @@ dialog.atelier-modal[open]:not([data-closing]) {
 }
 
 dialog.atelier-modal[open]:not([data-closing])::backdrop {
-    background-color: rgb(31 22 41 / 0.44);
+    background-color: color-mix(in srgb, var(--color-secondary) 44%, transparent);
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
 }
 
 @starting-style {
     dialog.atelier-modal[open]:not([data-closing])::backdrop {
-        background-color: rgb(31 22 41 / 0);
+        background-color: transparent;
         backdrop-filter: blur(0px);
         -webkit-backdrop-filter: blur(0px);
     }
