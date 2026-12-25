@@ -214,22 +214,117 @@
       });
     });
 
-    // 4. Live image upload preview
+    // 4. Live image upload preview (+ instant site-image dimension & orientation guardrails)
     root.querySelectorAll('input[type="file"][data-image-input]').forEach((input) => {
       input.addEventListener('change', () => {
         const file = input.files && input.files[0];
-        if (!file) return;
         const previewId = input.getAttribute('data-image-input');
-        const preview = previewId ? root.querySelector(`[data-image-preview="${previewId}"]`) : null;
-        if (!preview) return;
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          if (typeof e.target?.result === 'string') {
-            preview.src = e.target.result;
-            preview.classList.remove('hidden');
+        const feedback = previewId
+          ? root.querySelector(`[data-site-image-feedback="${previewId}"]`)
+          : null;
+        if (!file) {
+          if (feedback) {
+            feedback.textContent = '';
+            feedback.classList.add('hidden');
           }
+          return;
+        }
+        const clearCheckbox = previewId
+          ? root.querySelector(`[data-clear-site-image="${previewId}"]`)
+          : null;
+        if (clearCheckbox) clearCheckbox.checked = false;
+
+        const preview = previewId ? root.querySelector(`[data-image-preview="${previewId}"]`) : null;
+        if (preview) {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            if (typeof e.target?.result === 'string') {
+              preview.src = e.target.result;
+              preview.classList.remove('hidden');
+            }
+          };
+          reader.readAsDataURL(file);
+        }
+
+        const minW = parseInt(input.getAttribute('data-min-w') || '', 10);
+        if (!feedback || Number.isNaN(minW)) return;
+
+        const minH = parseInt(input.getAttribute('data-min-h') || '0', 10);
+        const maxW = parseInt(input.getAttribute('data-max-w') || '4096', 10);
+        const maxH = parseInt(input.getAttribute('data-max-h') || '4096', 10);
+        const minRatio = parseFloat(input.getAttribute('data-min-ratio') || '0');
+        const maxRatio = parseFloat(input.getAttribute('data-max-ratio') || '100');
+        const maxBytes = parseInt(input.getAttribute('data-max-bytes') || '0', 10);
+        const recommended = input.getAttribute('data-recommended') || '';
+        const aspectLabel = input.getAttribute('data-aspect-label') || '';
+        const siteField = input.getAttribute('data-site-field') || '';
+
+        const setFeedback = (ok, text) => {
+          feedback.textContent = text;
+          feedback.className = ok
+            ? 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800'
+            : 'rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700';
         };
-        reader.readAsDataURL(file);
+
+        if (maxBytes > 0 && file.size > maxBytes) {
+          const actualMb = (file.size / (1024 * 1024)).toFixed(1);
+          const limitMb = (maxBytes / (1024 * 1024)).toFixed(maxBytes % (1024 * 1024) === 0 ? 0 : 1);
+          setFeedback(false, `حجم الملف كبير جداً (${actualMb} م.ب). الحد الأقصى هو ${limitMb} م.ب.`);
+          return;
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+        const probe = new Image();
+        probe.onload = () => {
+          const w = probe.naturalWidth;
+          const h = probe.naturalHeight;
+          URL.revokeObjectURL(objectUrl);
+
+          if (w < minW || h < minH) {
+            setFeedback(
+              false,
+              `دقة الصورة منخفضة جداً (${w}×${h} بكسل). الحد الأدنى ${minW}×${minH} (الموصى به: ${recommended}).`
+            );
+            return;
+          }
+          if (w > maxW || h > maxH) {
+            setFeedback(
+              false,
+              `أبعاد الصورة كبيرة جداً (${w}×${h} بكسل). الحد الأقصى ${maxW}×${maxH} بكسل.`
+            );
+            return;
+          }
+          const ratio = w / h;
+          if (ratio < minRatio || ratio > maxRatio) {
+            if (siteField === 'site_favicon') {
+              setFeedback(false, `الأيقونة غير مربعة (${w}×${h} بكسل). يجب أن يكون الطول مساوياً للعرض.`);
+              return;
+            }
+            if (siteField === 'hero_background' && ratio < minRatio) {
+              setFeedback(false, `هذه الصورة عمودية (${w}×${h})؛ هذا الموضع يتطلب صورة أفقية عريضة (${recommended}).`);
+              return;
+            }
+            if (siteField === 'og_default_image' && ratio < minRatio) {
+              setFeedback(false, `هذه الصورة عمودية (${w}×${h})؛ صورة مشاركة الروابط يجب أن تكون أفقية (${recommended}).`);
+              return;
+            }
+            if (siteField === 'hero_showcase' && ratio > maxRatio) {
+              setFeedback(false, `هذه الصورة عريضة جداً (${w}×${h})؛ صورة العرض الجانبية يجب أن تكون عمودية (${recommended}).`);
+              return;
+            }
+            setFeedback(
+              false,
+              `نسبة أبعاد الصورة (${w}×${h}) غير مناسبة. المطلوب: ${aspectLabel} (${recommended}).`
+            );
+            return;
+          }
+          setFeedback(true, `مقاس ممتاز: ${w}×${h} بكسل — مناسب تماماً لهذا الموضع.`);
+        };
+        probe.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          setFeedback(false, 'تعذر قراءة الصورة. تأكدي من أن الملف صورة صالحة وغير تالف.');
+        };
+        probe.src = objectUrl;
       });
     });
 

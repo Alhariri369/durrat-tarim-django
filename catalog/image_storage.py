@@ -28,6 +28,102 @@ MIN_IMAGE_WIDTH = 100
 MIN_IMAGE_HEIGHT = 100
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
+SITE_IMAGE_FIELDS = (
+    "site_logo",
+    "hero_background",
+    "hero_showcase",
+    "og_default_image",
+    "site_favicon",
+)
+
+SITE_IMAGE_SPECS: dict[str, dict] = {
+    "site_logo": {
+        "label": "شعار المتجر الرئيسي",
+        "where_used": "الشريط العلوي، التذييل، وصفحات تسجيل الدخول وإنشاء الحساب",
+        "recommended_size": "400×520 بكسل",
+        "aspect_label": "عمودي أو مربع (خلفية شفافة)",
+        "hint": "استخدمي ملف PNG أو WEBP بخلفية شفافة بدون خلفية بيضاء حتى يظهر الشعار بشكل أنيق في الشريط العلوي والتذييل.",
+        "default_static": "images/logo-gold-transparent.png",
+        "preview_aspect_class": "h-20 w-20",
+        "checkerboard": True,
+        "min_width": 100,
+        "min_height": 100,
+        "max_width": 2048,
+        "max_height": 2048,
+        "max_bytes": 2 * 1024 * 1024,
+        "min_ratio": 0.35,
+        "max_ratio": 3.5,
+    },
+    "hero_background": {
+        "label": "خلفية الواجهة الرئيسية (Hero)",
+        "where_used": "الخلفية العريضة أعلى الصفحة الرئيسية خلف شريط العروض",
+        "recommended_size": "1920×1080 بكسل",
+        "aspect_label": "أفقي عريض (16:9)",
+        "hint": "ارفعي صورة أفقية عريضة عالية الدقة وهادئة الألوان. يُمنع رفع صور طولية من الجوال لأنها تتمدد وتشوّه أعلى الصفحة.",
+        "default_static": "images/hero-bg.webp",
+        "preview_aspect_class": "aspect-video w-full",
+        "checkerboard": False,
+        "min_width": 800,
+        "min_height": 450,
+        "max_width": 4096,
+        "max_height": 4096,
+        "max_bytes": 5 * 1024 * 1024,
+        "min_ratio": 1.2,
+        "max_ratio": 3.0,
+    },
+    "hero_showcase": {
+        "label": "صورة العرض الافتراضية للواجهة",
+        "where_used": "البطاقة الجانبية في أعلى الصفحة الرئيسية عند عدم تفعيل أي عنصر مميز",
+        "recommended_size": "800×1000 بكسل",
+        "aspect_label": "عمودي (4:5)",
+        "hint": "اختاري صورة طولية واضحة لأجمل قطعة أو قماش (بنسبة 4:5). الصور العريضة تُقص من الجانبين.",
+        "default_static": "images/hero-showcase.webp",
+        "preview_aspect_class": "aspect-4/5 w-24",
+        "checkerboard": False,
+        "min_width": 400,
+        "min_height": 400,
+        "max_width": 4096,
+        "max_height": 4096,
+        "max_bytes": 5 * 1024 * 1024,
+        "min_ratio": 0.5,
+        "max_ratio": 1.15,
+    },
+    "og_default_image": {
+        "label": "صورة معاينة الروابط (واتساب وفيسبوك)",
+        "where_used": "الصورة التي تظهر تلقائياً عند مشاركة رابط المتجر في واتساب ومنصات التواصل",
+        "recommended_size": "1200×630 بكسل",
+        "aspect_label": "أفقي (1.91:1)",
+        "hint": "يفضّل JPG أو PNG بمقاس 1200×630 مع وضع الشعار أو النص في المنتصف حتى لا يقصه واتساب عند المشاركة.",
+        "default_static": "images/og-default.jpg",
+        "preview_aspect_class": "aspect-[1200/630] w-full",
+        "checkerboard": False,
+        "min_width": 600,
+        "min_height": 315,
+        "max_width": 4096,
+        "max_height": 4096,
+        "max_bytes": 5 * 1024 * 1024,
+        "min_ratio": 1.3,
+        "max_ratio": 2.4,
+    },
+    "site_favicon": {
+        "label": "أيقونة المتصفح والجوال (Favicon)",
+        "where_used": "الأيقونة الصغيرة في تبويب المتصفح وعند حفظ الموقع على شاشة الجوال",
+        "recommended_size": "512×512 بكسل",
+        "aspect_label": "مربع تماماً (1:1)",
+        "hint": "يجب أن تكون الصورة مربعة (الطول يساوي العرض) وبشعار بسيط واضح بدون نصوص صغيرة لأنها تظهر بحجم صغير جداً.",
+        "default_static": "images/favicon.png",
+        "preview_aspect_class": "h-16 w-16",
+        "checkerboard": True,
+        "min_width": 64,
+        "min_height": 64,
+        "max_width": 1024,
+        "max_height": 1024,
+        "max_bytes": 1 * 1024 * 1024,
+        "min_ratio": 0.9,
+        "max_ratio": 1.1,
+    },
+}
+
 # Map file extensions to Pillow formats for content-type validation.
 CONTENT_TYPE_MAP = {
     "image/jpeg": [".jpg", ".jpeg"],
@@ -87,6 +183,93 @@ def _validate_image(file_obj):
         )
 
     # Reset position so the storage backend reads from the start.
+    file_obj.seek(0)
+
+
+def validate_site_image(file_obj, field_name: str):
+    """Validate an uploaded StoreSettings site image against its slot rules.
+
+    Checks file extension, max size, content-type match, pixel bounds, and
+    aspect ratio / orientation with plain-Arabic guidance for shop owners.
+    """
+    spec = SITE_IMAGE_SPECS.get(field_name)
+    if spec is None:
+        return _validate_image(file_obj)
+
+    ext = Path(file_obj.name).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise ValidationError(
+            f"صيغة الملف غير مدعومة ({ext}). الصيغ المسموحة: jpg, jpeg, png, webp."
+        )
+
+    max_bytes = spec["max_bytes"]
+    if file_obj.size is not None and file_obj.size > max_bytes:
+        max_mb = max_bytes / (1024 * 1024)
+        actual_mb = file_obj.size / (1024 * 1024)
+        raise ValidationError(
+            f"حجم الصورة كبير جداً ({actual_mb:.1f} م.ب). "
+            f"الحد الأقصى لهذا الموضع هو {max_mb:g} م.ب."
+        )
+
+    if hasattr(file_obj, "content_type") and file_obj.content_type:
+        valid_exts = CONTENT_TYPE_MAP.get(file_obj.content_type)
+        if valid_exts and ext not in valid_exts:
+            raise ValidationError(
+                "نوع الملف لا يتطابق مع امتداده. تأكدي من أن الملف صورة صالحة."
+            )
+
+    try:
+        width, height = get_image_dimensions(file_obj)
+    except Exception as exc:
+        raise ValidationError(
+            "تعذر قراءة الصورة. تأكدي من أن الملف صورة صالحة وغير تالف."
+        ) from exc
+
+    if not width or not height:
+        raise ValidationError("لا يمكن تحديد أبعاد الصورة.")
+
+    min_w, min_h = spec["min_width"], spec["min_height"]
+    max_w, max_h = spec["max_width"], spec["max_height"]
+    if width < min_w or height < min_h:
+        raise ValidationError(
+            f"دقة الصورة منخفضة جداً ({width}×{height} بكسل). "
+            f"الحد الأدنى لهذا الموضع هو {min_w}×{min_h} بكسل "
+            f"(المقاس الموصى به: {spec['recommended_size']})."
+        )
+    if width > max_w or height > max_h:
+        raise ValidationError(
+            f"أبعاد الصورة كبيرة جداً ({width}×{height} بكسل). "
+            f"الحد الأقصى {max_w}×{max_h} بكسل."
+        )
+
+    ratio = width / height
+    min_ratio, max_ratio = spec["min_ratio"], spec["max_ratio"]
+    if ratio < min_ratio or ratio > max_ratio:
+        if field_name == "site_favicon":
+            raise ValidationError(
+                f"أبعاد الأيقونة غير مربعة ({width}×{height} بكسل). "
+                "يجب أن تكون الأيقونة مربعة (الطول يساوي العرض مثل 512×512)."
+            )
+        if field_name == "hero_background" and ratio < min_ratio:
+            raise ValidationError(
+                f"هذه الصورة عمودية ({width}×{height} بكسل)؛ "
+                "هذا الموضع يتطلب صورة أفقية عريضة (مثل 1920×1080) حتى لا تتشوّه الواجهة."
+            )
+        if field_name == "og_default_image" and ratio < min_ratio:
+            raise ValidationError(
+                f"هذه الصورة عمودية ({width}×{height} بكسل)؛ "
+                "صورة مشاركة الروابط يجب أن تكون أفقية (مثل 1200×630) حتى لا يقصها واتساب."
+            )
+        if field_name == "hero_showcase" and ratio > max_ratio:
+            raise ValidationError(
+                f"هذه الصورة عريضة جداً ({width}×{height} بكسل)؛ "
+                "صورة العرض الجانبية يجب أن تكون عمودية (مثل 800×1000) حتى لا تُقص من الجانبين."
+            )
+        raise ValidationError(
+            f"نسبة أبعاد الصورة ({width}×{height} بكسل) غير مناسبة لهذا الموضع. "
+            f"الشكل المطلوب: {spec['aspect_label']} (المقاس الموصى به: {spec['recommended_size']})."
+        )
+
     file_obj.seek(0)
 
 

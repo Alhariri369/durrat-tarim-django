@@ -225,7 +225,12 @@ def store_json_ld(context):
     site_settings = context.get("site_settings")
     base_url = f"{request.scheme}://{request.get_host()}"
     store_id = f"{base_url}/#store"
-    logo_url = _absolute_uri(request, static("images/logo-gold-transparent.png"))
+    logo_path = (
+        site_settings.site_logo.url
+        if site_settings and getattr(site_settings, "site_logo", None)
+        else static("images/logo-gold-transparent.png")
+    )
+    logo_url = _absolute_uri(request, logo_path)
     og_image_url = context.get("default_og_image_url") or _absolute_uri(
         request, static("images/og-default.jpg")
     )

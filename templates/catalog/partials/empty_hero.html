@@ -51,7 +51,7 @@
         <div class="md:col-span-4">
             <div class="mx-auto aspect-4/5 max-w-xs overflow-hidden rounded-xl border border-secondary/10 bg-background">
                 <img
-                    src="{% static 'images/hero-showcase.webp' %}"
+                    src="{% if site_settings.hero_showcase %}{{ site_settings.hero_showcase.url }}{% else %}{% static 'images/hero-showcase.webp' %}{% endif %}"
                     alt="درة تريم للقطع العرائسية والأقمشة في تريم ووادي حضرموت"
                     width="800"
                     height="1000"

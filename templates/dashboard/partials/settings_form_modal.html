@@ -21,7 +21,7 @@
         </button>
     </div>
 
-    <form method="post" action="{{ action_url }}" data-modal-form class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <form method="post" action="{{ action_url }}" enctype="multipart/form-data" data-modal-form class="flex min-h-0 flex-1 flex-col overflow-hidden">
         {% csrf_token %}
         <div class="space-y-6 overflow-y-auto px-6 py-5">
             {% if form.non_field_errors %}
@@ -77,6 +77,76 @@
                         <p id="err-set-addr-en" data-field-error class="mt-1 text-xs font-bold text-red-700">{{ form.address_en.errors|striptags }}</p>
                         {% endif %}
                     </div>
+                </div>
+            </div>
+
+            <!-- Site Images & Identity -->
+            <div id="settings-images-section" class="space-y-4 rounded-xl border border-secondary/10 bg-background/50 p-4">
+                <div>
+                    <h2 class="font-display text-base font-bold text-secondary">صور وهوية الموقع</h2>
+                    <p class="mt-1 text-xs leading-relaxed text-secondary/70">
+                        يرجى الالتزام بالمقاس واتجاه الصورة (أفقي أو عمودي أو مربع) لكل خانة. يقوم النظام برفض الصور غير المناسبة تلقائياً حتى لا يتشوه شكل المتجر.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4">
+                    {% for item in site_image_cards %}
+                    <div class="atelier-hover rounded-xl border border-secondary/10 bg-surface p-4" data-field-group>
+                        <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <label for="{{ item.field.id_for_label }}" class="text-sm font-bold text-secondary">
+                                    {{ item.spec.label }}
+                                </label>
+                                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                                    <span class="rounded-md bg-primary/10 px-2 py-0.5 text-primary tabular-nums">المقاس الموصى به: {{ item.spec.recommended_size }}</span>
+                                    <span class="rounded-md border border-secondary/12 bg-background px-2 py-0.5 text-secondary/75">{{ item.spec.aspect_label }}</span>
+                                    <span class="rounded-md border border-secondary/12 bg-background px-2 py-0.5 text-secondary/70 tabular-nums">حتى {{ item.max_mb }} م.ب</span>
+                                </div>
+                            </div>
+                            <span class="shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold {% if item.is_custom %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-secondary/15 bg-background text-secondary/70{% endif %}">
+                                {% if item.is_custom %}مخصصة{% else %}افتراضية{% endif %}
+                            </span>
+                        </div>
+
+                        <div class="mb-3 rounded-lg border border-gold/25 bg-gold-soft/55 px-3 py-2 text-xs leading-relaxed text-secondary/85">
+                            <p><strong class="text-secondary">أين تظهر:</strong> {{ item.spec.where_used }}</p>
+                            <p class="mt-0.5"><strong class="text-secondary">إرشاد مهم:</strong> {{ item.spec.hint }}</p>
+                        </div>
+
+                        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                            <div class="flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-secondary/12 p-2 sm:w-40 {% if item.spec.checkerboard %}bg-[repeating-conic-gradient(color-mix(in_srgb,var(--color-secondary)_8%,transparent)_0%_25%,transparent_0%_50%)] bg-[length:14px_14px]{% else %}bg-background{% endif %}">
+                                <img
+                                    data-image-preview="site-{{ item.name }}"
+                                    src="{{ item.current_url }}"
+                                    alt="{{ item.spec.label }}"
+                                    class="{{ item.spec.preview_aspect_class }} max-h-28 rounded-lg {% if item.spec.checkerboard %}object-contain{% else %}object-cover{% endif %}"
+                                    onerror="this.onerror=null;this.src='{{ item.default_url }}';"
+                                />
+                            </div>
+
+                            <div class="min-w-0 flex-1 space-y-2">
+                                {{ item.field }}
+                                <p data-site-image-feedback="site-{{ item.name }}" role="status" aria-live="polite" class="hidden rounded-lg border px-3 py-2 text-xs font-bold"></p>
+                                {% if item.field.errors %}
+                                <p id="err-site-{{ item.name }}" data-field-error class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{{ item.field.errors|striptags }}</p>
+                                {% endif %}
+                                {% if item.is_custom %}
+                                <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-secondary/12 bg-background/70 px-3 py-1.5 text-xs font-bold text-secondary/80 hover:border-red-200 hover:bg-red-50/70 hover:text-red-700">
+                                    <input
+                                        type="checkbox"
+                                        name="clear_{{ item.name }}"
+                                        value="1"
+                                        data-clear-site-image="site-{{ item.name }}"
+                                        {% if item.clear_checked %}checked{% endif %}
+                                        class="h-4 w-4 cursor-pointer rounded border-secondary/25 accent-red-600"
+                                    />
+                                    <span>استعادة الصورة الافتراضية</span>
+                                </label>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
                 </div>
             </div>
 

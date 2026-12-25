@@ -493,6 +493,11 @@ class FeaturedProduct(models.Model):
         return f"بانر: {label}"
 
 
+def _site_image_filename(instance, filename):
+    ext = Path(filename).suffix.lower()
+    return f"site/{uuid.uuid4().hex}{ext}"
+
+
 class StoreSettings(models.Model):
     sar_to_yer_rate = models.DecimalField(
         "سعر صرف الريال مقابل الريال اليمني",
@@ -595,6 +600,36 @@ class StoreSettings(models.Model):
         "مدة الاحتفاظ ببيانات التحليلات (يوم)",
         default=90,
         help_text="عدد الأيام للاحتفاظ ببيانات التحليلات قبل حذفها",
+    )
+    site_logo = models.ImageField(
+        "شعار المتجر الرئيسي",
+        upload_to=_site_image_filename,
+        blank=True,
+        default="",
+    )
+    hero_background = models.ImageField(
+        "خلفية الواجهة الرئيسية (Hero)",
+        upload_to=_site_image_filename,
+        blank=True,
+        default="",
+    )
+    hero_showcase = models.ImageField(
+        "صورة العرض الافتراضية للواجهة",
+        upload_to=_site_image_filename,
+        blank=True,
+        default="",
+    )
+    og_default_image = models.ImageField(
+        "صورة معاينة الروابط (واتساب وفيسبوك)",
+        upload_to=_site_image_filename,
+        blank=True,
+        default="",
+    )
+    site_favicon = models.ImageField(
+        "أيقونة المتصفح والجوال (Favicon)",
+        upload_to=_site_image_filename,
+        blank=True,
+        default="",
     )
     updated_at = models.DateTimeField("تاريخ التعديل", auto_now=True)
 

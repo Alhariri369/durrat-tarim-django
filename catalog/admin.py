@@ -13,9 +13,11 @@ from django.utils.html import format_html
 
 from .currency import invalidate_rate_cache
 from .image_storage import (
+    SITE_IMAGE_FIELDS,
     _cleanup_old_image,
     _require_durable_storage,
     _validate_image,
+    validate_site_image,
 )
 from .models import (
     HEX_COLOR_RE,
@@ -1087,8 +1089,26 @@ class HexColorPickerWidget(forms.TextInput):
         )
 
 
+class StoreSettingsAdminForm(forms.ModelForm):
+    class Meta:
+        model = StoreSettings
+        fields = "__all__"
+
+    def clean(self):
+        cleaned = super().clean()
+        for field_name in SITE_IMAGE_FIELDS:
+            file_obj = cleaned.get(field_name)
+            if isinstance(file_obj, UploadedFile):
+                try:
+                    validate_site_image(file_obj, field_name)
+                except forms.ValidationError as exc:
+                    self.add_error(field_name, exc)
+        return cleaned
+
+
 @admin.register(StoreSettings)
 class StoreSettingsAdmin(_ColorPreviewAdminMixin, admin.ModelAdmin):
+    form = StoreSettingsAdminForm
     fieldsets = (
         (
             "العملة",
@@ -1101,6 +1121,19 @@ class StoreSettingsAdmin(_ColorPreviewAdminMixin, admin.ModelAdmin):
         (
             "العنوان",
             {"fields": ("address_ar", "address_en")},
+        ),
+        (
+            "صور وهوية الموقع",
+            {
+                "description": (
+                    "الشعار: PNG/WEBP شفاف (400×520). "
+                    "خلفية الواجهة: أفقية (1920×1080). "
+                    "صورة العرض: عمودية (800×1000). "
+                    "معاينة الروابط: أفقية (1200×630). "
+                    "الأيقونة: مربعة (512×512)."
+                ),
+                "fields": SITE_IMAGE_FIELDS,
+            },
         ),
         (
             "ألوان الوضع الفاتح",
@@ -1160,6 +1193,30 @@ class StoreSettingsAdmin(_ColorPreviewAdminMixin, admin.ModelAdmin):
         return False
 
     def save_model(self, request, obj, form, change):
+        uploaded_fields = [
+            name
+            for name in SITE_IMAGE_FIELDS
+            if isinstance(form.cleaned_data.get(name), UploadedFile)
+        ]
+        old_names = {}
+        if change and obj.pk:
+            existing = StoreSettings.objects.filter(pk=obj.pk).first()
+            if existing:
+                old_names = {
+                    name: getattr(existing, name).name
+                    for name in SITE_IMAGE_FIELDS
+                    if getattr(existing, name)
+                }
+        if uploaded_fields:
+            _require_durable_storage()
         super().save_model(request, obj, form, change)
+        for name in SITE_IMAGE_FIELDS:
+            old_name = old_names.get(name)
+            current_field = getattr(obj, name, None)
+            current_name = current_field.name if current_field else None
+            if old_name and old_name != current_name:
+                _cleanup_old_image(
+                    old_name, current_name, StoreSettings, field_name=name
+                )
         StoreSettings.invalidate_cache()
         invalidate_rate_cache()

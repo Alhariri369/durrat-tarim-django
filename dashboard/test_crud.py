@@ -936,6 +936,7 @@ class DashboardStoreSettingsTests(_DashboardMediaTestCase):
     def setUp(self):
         self.client.force_login(self.staff)
         cache.clear()
+        self.addCleanup(cache.clear)
 
     def test_settings_view_and_modal_edit_invalidates_cache(self):
         settings_obj = StoreSettings.get_current()
@@ -996,3 +997,182 @@ class DashboardStoreSettingsTests(_DashboardMediaTestCase):
                 object_id=str(settings_obj.pk), action_flag=CHANGE
             ).exists()
         )
+
+    def _base_settings_payload(self):
+        return {
+            "sar_to_yer_rate": "410.00",
+            "local_phone": "783278181",
+            "whatsapp_number": "967783278181",
+            "address_ar": "سوق الفتح، تريم",
+            "address_en": "Tarim, Hadhramaut",
+            "light_color_primary": "#6b4c8c",
+            "light_color_secondary": "#1f1629",
+            "light_color_accent": "#a974c4",
+            "light_color_background": "#f7f3fa",
+            "light_color_surface": "#ffffff",
+            "dark_color_primary": "#c9a7eb",
+            "dark_color_secondary": "#efe8f7",
+            "dark_color_accent": "#d8a7f0",
+            "dark_color_background": "#140d1c",
+            "dark_color_surface": "#1e1429",
+            "contact_cooldown_seconds": "600",
+            "contact_daily_limit": "5",
+            "analytics_retention_days": "90",
+        }
+
+    def test_site_images_upload_render_and_reset_to_default(self):
+        edit_url = reverse("dashboard-settings-edit")
+        view_resp = self.client.get(reverse("dashboard-settings"))
+        self.assertContains(view_resp, "صور وهوية الموقع")
+        self.assertContains(view_resp, "1920×1080 بكسل")
+        self.assertContains(view_resp, "1200×630 بكسل")
+        self.assertContains(view_resp, "512×512 بكسل")
+
+        modal_resp = self.client.get(edit_url, **AJAX_HEADERS)
+        self.assertContains(modal_resp, 'enctype="multipart/form-data"')
+        self.assertContains(modal_resp, 'id="settings-images-section"')
+
+        payload = {
+            **self._base_settings_payload(),
+            "site_logo": _make_image("logo.png", size=(400, 520)),
+            "hero_background": _make_image("hero-bg.png", size=(1600, 900)),
+            "hero_showcase": _make_image("hero-show.png", size=(800, 1000)),
+            "og_default_image": _make_image("og.png", size=(1200, 630)),
+            "site_favicon": _make_image("fav.png", size=(256, 256)),
+        }
+        ok_resp = self.client.post(edit_url, payload, **AJAX_HEADERS)
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertTrue(ok_resp.json()["ok"])
+
+        s = StoreSettings.get_current()
+        self.assertTrue(bool(s.site_logo))
+        self.assertTrue(bool(s.hero_background))
+        self.assertTrue(bool(s.hero_showcase))
+        self.assertTrue(bool(s.og_default_image))
+        self.assertTrue(bool(s.site_favicon))
+
+        # Storefront renders custom images across home, login, OG, JSON-LD, favicon
+        home_resp = self.client.get(reverse("home"))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, s.site_logo.url)
+        self.assertContains(home_resp, s.hero_background.url)
+        self.assertContains(home_resp, s.hero_showcase.url)
+        self.assertContains(home_resp, s.og_default_image.url)
+        self.assertContains(home_resp, s.site_favicon.url)
+
+        anon_client = type(self.client)()
+        login_resp = anon_client.get(reverse("account_login"))
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertContains(login_resp, s.site_logo.url)
+
+        fav_resp = self.client.get("/favicon.ico")
+        self.assertEqual(fav_resp.status_code, 302)
+        self.assertEqual(fav_resp["Location"], s.site_favicon.url)
+
+        # Reset custom hero_background & site_favicon back to defaults
+        old_hero_path = Path(settings.MEDIA_ROOT) / s.hero_background.name
+        old_fav_path = Path(settings.MEDIA_ROOT) / s.site_favicon.name
+        self.assertTrue(old_hero_path.exists())
+        self.assertTrue(old_fav_path.exists())
+
+        reset_resp = self.client.post(
+            edit_url,
+            {
+                **self._base_settings_payload(),
+                "clear_hero_background": "1",
+                "clear_site_favicon": "1",
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(reset_resp.status_code, 200)
+
+        s = StoreSettings.get_current()
+        self.assertFalse(bool(s.hero_background))
+        self.assertFalse(bool(s.site_favicon))
+        self.assertFalse(old_hero_path.exists())
+        self.assertFalse(old_fav_path.exists())
+
+        home_after = self.client.get(reverse("home"))
+        self.assertContains(home_after, "images/hero-bg.webp")
+        fav_after = self.client.get("/favicon.ico")
+        self.assertEqual(fav_after.status_code, 301)
+        self.assertIn("favicon.png", fav_after["Location"])
+
+    def test_site_images_guardrails_reject_bad_dimensions_and_orientation(self):
+        edit_url = reverse("dashboard-settings-edit")
+
+        # 1. Portrait image rejected for hero_background
+        r1 = self.client.post(
+            edit_url,
+            {
+                **self._base_settings_payload(),
+                "hero_background": _make_image("bad-hero.png", size=(800, 1200)),
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(r1.status_code, 422)
+        self.assertContains(r1, "err-site-hero_background", status_code=422)
+        self.assertContains(r1, "عمودية", status_code=422)
+
+        # 2. Wide landscape rejected for hero_showcase
+        r2 = self.client.post(
+            edit_url,
+            {
+                **self._base_settings_payload(),
+                "hero_showcase": _make_image("bad-show.png", size=(1200, 600)),
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(r2.status_code, 422)
+        self.assertContains(r2, "err-site-hero_showcase", status_code=422)
+        self.assertContains(r2, "عريضة", status_code=422)
+
+        # 3. Portrait rejected for og_default_image
+        r3 = self.client.post(
+            edit_url,
+            {
+                **self._base_settings_payload(),
+                "og_default_image": _make_image("bad-og.png", size=(600, 900)),
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(r3.status_code, 422)
+        self.assertContains(r3, "err-site-og_default_image", status_code=422)
+
+        # 4. Non-square rejected for site_favicon
+        r4 = self.client.post(
+            edit_url,
+            {
+                **self._base_settings_payload(),
+                "site_favicon": _make_image("bad-fav.png", size=(200, 100)),
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(r4.status_code, 422)
+        self.assertContains(r4, "err-site-site_favicon", status_code=422)
+        self.assertContains(r4, "مربعة", status_code=422)
+
+        # 5. Tiny low-res rejected for site_logo
+        r5 = self.client.post(
+            edit_url,
+            {
+                **self._base_settings_payload(),
+                "site_logo": _make_image("tiny-logo.png", size=(40, 40)),
+            },
+            **AJAX_HEADERS,
+        )
+        self.assertEqual(r5.status_code, 422)
+        self.assertContains(r5, "err-site-site_logo", status_code=422)
+
+        # 6. Storage failure returns 422 without saving
+        with patch("dashboard.views._require_durable_storage", side_effect=RuntimeError("no storage")):
+            r6 = self.client.post(
+                edit_url,
+                {
+                    **self._base_settings_payload(),
+                    "site_logo": _make_image("logo-fail.png", size=(300, 300)),
+                },
+                **AJAX_HEADERS,
+            )
+        self.assertEqual(r6.status_code, 422)
+        self.assertFalse(bool(StoreSettings.get_current().site_logo))

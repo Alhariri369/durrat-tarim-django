@@ -18,6 +18,17 @@
             class="group flex shrink-0 items-center gap-2.5 rounded-lg py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             aria-label="درة تريم - الرئيسية"
         >
+            {% if site_settings.site_logo %}
+            <img
+                src="{{ site_settings.site_logo.url }}"
+                alt=""
+                width="34"
+                height="45"
+                decoding="async"
+                class="h-10 w-auto shrink-0 object-contain lg:h-11"
+                onerror="this.onerror=null;this.src='{% static 'images/logo-gold-transparent.png' %}';"
+            />
+            {% else %}
             <picture class="shrink-0">
                 <source srcset="{% static 'images/logo-nav.webp' %}" type="image/webp" />
                 <img
@@ -30,6 +41,7 @@
                     onerror="this.closest('picture').remove()"
                 />
             </picture>
+            {% endif %}
             <span class="flex flex-col leading-none">
                 <span
                     class="font-display text-xl font-bold tracking-tight text-primary transition-colors group-hover:text-secondary md:text-2xl"

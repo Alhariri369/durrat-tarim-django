@@ -16,6 +16,7 @@ from django.db.models import Count, Max, ProtectedError, Q, TextField, Value
 from django.db.models.functions import Cast, Replace
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -23,6 +24,8 @@ from django.views.decorators.http import require_POST
 from accounts.models import User
 from catalog.currency import format_sar, format_yer, invalidate_rate_cache
 from catalog.image_storage import (
+    SITE_IMAGE_FIELDS,
+    SITE_IMAGE_SPECS,
     _cleanup_old_image,
     _require_durable_storage,
     _validate_image,
@@ -1799,6 +1802,30 @@ def _color_palette_rows(settings_obj: StoreSettings, field_names: tuple[str, ...
     ]
 
 
+def _site_image_cards(settings_obj: StoreSettings, form=None, post_data=None) -> list[dict]:
+    cards = []
+    for name in SITE_IMAGE_FIELDS:
+        spec = SITE_IMAGE_SPECS[name]
+        image_field = getattr(settings_obj, name, None)
+        is_custom = bool(image_field and image_field.name)
+        default_url = static(spec["default_static"])
+        current_url = image_field.url if is_custom else default_url
+        max_mb = spec["max_bytes"] / (1024 * 1024)
+        cards.append(
+            {
+                "name": name,
+                "spec": spec,
+                "max_mb": f"{max_mb:g}",
+                "is_custom": is_custom,
+                "current_url": current_url,
+                "default_url": default_url,
+                "field": form[name] if form is not None else None,
+                "clear_checked": bool(post_data and post_data.get(f"clear_{name}") == "1"),
+            }
+        )
+    return cards
+
+
 @staff_member_required
 def settings_view(request):
     store_settings = StoreSettings.get_current()
@@ -1808,6 +1835,7 @@ def settings_view(request):
         "page_title": "إعدادات المتجر | لوحة التحكم",
         "store_settings": store_settings,
         "sample_yer_100": sample_yer_100,
+        "site_image_cards": _site_image_cards(store_settings),
         "light_colors": _color_palette_rows(store_settings, LIGHT_COLOR_FIELDS),
         "dark_colors": _color_palette_rows(store_settings, DARK_COLOR_FIELDS),
     }
@@ -1818,17 +1846,67 @@ def settings_view(request):
 def settings_edit(request):
     store_settings = StoreSettings.get_current()
     if request.method == "POST":
-        form = DashboardStoreSettingsForm(request.POST, instance=store_settings)
+        form = DashboardStoreSettingsForm(
+            request.POST, request.FILES, instance=store_settings
+        )
         if form.is_valid():
-            saved = form.save()
-            StoreSettings.invalidate_cache()
-            invalidate_rate_cache()
-            _log_admin_action(request, saved, CHANGE, "تحديث إعدادات المتجر من لوحة التحكم")
-            return _modal_success(
-                request,
-                "تم حفظ إعدادات المتجر وتحديث الكاش بنجاح.",
-                reverse("dashboard-settings"),
-            )
+            uploaded_fields = [
+                name
+                for name in SITE_IMAGE_FIELDS
+                if isinstance(form.cleaned_data.get(name), UploadedFile)
+            ]
+            old_image_names = {
+                name: getattr(store_settings, name).name
+                for name in SITE_IMAGE_FIELDS
+                if getattr(store_settings, name)
+            }
+            storage_ok = True
+            if uploaded_fields:
+                try:
+                    _require_durable_storage()
+                except RuntimeError:
+                    logger.exception("Durable storage check failed for StoreSettings")
+                    form.add_error(uploaded_fields[0], IMAGE_UPLOAD_ERROR_MESSAGE)
+                    storage_ok = False
+
+            if storage_ok:
+                cleared_fields = [
+                    name
+                    for name in SITE_IMAGE_FIELDS
+                    if request.POST.get(f"clear_{name}") == "1"
+                    and name not in uploaded_fields
+                ]
+                try:
+                    saved = form.save(commit=False)
+                    for name in cleared_fields:
+                        setattr(saved, name, "")
+                    saved.save()
+                except (requests.RequestException, OSError, RuntimeError):
+                    logger.exception("Image upload failed while saving StoreSettings")
+                    target_field = uploaded_fields[0] if uploaded_fields else None
+                    form.add_error(target_field, IMAGE_UPLOAD_ERROR_MESSAGE)
+                else:
+                    for name in SITE_IMAGE_FIELDS:
+                        old_name = old_image_names.get(name)
+                        current_field = getattr(saved, name, None)
+                        current_name = current_field.name if current_field else None
+                        if old_name and old_name != current_name:
+                            _cleanup_old_image(
+                                old_name,
+                                current_name,
+                                StoreSettings,
+                                field_name=name,
+                            )
+                    StoreSettings.invalidate_cache()
+                    invalidate_rate_cache()
+                    _log_admin_action(
+                        request, saved, CHANGE, "تحديث إعدادات المتجر من لوحة التحكم"
+                    )
+                    return _modal_success(
+                        request,
+                        "تم حفظ إعدادات المتجر وتحديث الصور والكاش بنجاح.",
+                        reverse("dashboard-settings"),
+                    )
         status_code = 422
     else:
         form = DashboardStoreSettingsForm(instance=store_settings)
@@ -1857,6 +1935,11 @@ def settings_edit(request):
         {
             "form": form,
             "store_settings": store_settings,
+            "site_image_cards": _site_image_cards(
+                store_settings,
+                form=form,
+                post_data=request.POST if request.method == "POST" else None,
+            ),
             "light_color_fields": light_color_fields,
             "dark_color_fields": dark_color_fields,
             "action_url": reverse("dashboard-settings-edit"),

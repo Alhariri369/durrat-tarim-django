@@ -34,7 +34,9 @@ def site_context(request):
         "seo_noindex_host": seo_noindex_host,
         "canonical_url": _build_canonical_url(request),
         "default_og_image_url": request.build_absolute_uri(
-            static("images/og-default.jpg")
+            store_settings.og_default_image.url
+            if store_settings.og_default_image
+            else static("images/og-default.jpg")
         ),
         "google_site_verification": (
             ""

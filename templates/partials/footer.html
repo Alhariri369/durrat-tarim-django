@@ -11,6 +11,17 @@
         <!-- Brand -->
         <div>
             <div class="mb-4 flex items-center gap-3">
+                {% if site_settings.site_logo %}
+                <img
+                    src="{{ site_settings.site_logo.url }}"
+                    alt=""
+                    width="38"
+                    height="50"
+                    loading="lazy"
+                    class="h-12 w-auto shrink-0 object-contain"
+                    onerror="this.onerror=null;this.src='{% static 'images/logo-gold-transparent.png' %}';"
+                />
+                {% else %}
                 <picture class="shrink-0">
                     <source srcset="{% static 'images/logo-nav.webp' %}" type="image/webp" />
                     <img
@@ -23,6 +34,7 @@
                         onerror="this.closest('picture').remove()"
                     />
                 </picture>
+                {% endif %}
                 <div>
                     <h2 class="font-display text-2xl font-bold text-primary">درة تريم</h2>
                     <p class="text-xs font-medium text-secondary/60">وادي حضرموت · تريم وسيئون</p>

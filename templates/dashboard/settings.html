@@ -64,6 +64,57 @@
             </dl>
         </article>
 
+        <!-- Site Images & Identity -->
+        <article class="atelier-card atelier-hover p-6 lg:col-span-2">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-display text-lg font-bold text-secondary">صور وهوية الموقع</h2>
+                    <p class="mt-0.5 text-xs text-secondary/65">
+                        يمكنكِ تغيير شعار المتجر، خلفية الواجهة، صورة العرض، صورة مشاركة الروابط، وأيقونة المتصفح مع فحص تلقائي للمقاسات.
+                    </p>
+                </div>
+                <a
+                    href="{% url 'dashboard-settings-edit' %}"
+                    data-modal-url="{% url 'dashboard-settings-edit' %}"
+                    data-modal-mode="form"
+                    data-modal-size="lg"
+                    data-modal-scroll-to="#settings-images-section"
+                    class="atelier-action-btn inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-primary/25 bg-primary/8 px-4 py-2 text-xs font-bold text-primary hover:bg-primary hover:text-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                    <span>تعديل الصور</span>
+                    <span aria-hidden="true">←</span>
+                </a>
+            </div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {% for item in site_image_cards %}
+                <div class="atelier-hover flex flex-col rounded-xl border border-secondary/10 bg-background/55 p-4">
+                    <div class="mb-3 flex items-start justify-between gap-2">
+                        <h3 class="text-sm font-bold text-secondary">{{ item.spec.label }}</h3>
+                        <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold {% if item.is_custom %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-secondary/15 bg-surface text-secondary/70{% endif %}">
+                            {% if item.is_custom %}مخصصة{% else %}افتراضية{% endif %}
+                        </span>
+                    </div>
+                    <div class="atelier-thumb-hover mb-3 flex min-h-24 items-center justify-center overflow-hidden rounded-xl border border-secondary/10 p-2 {% if item.spec.checkerboard %}bg-[repeating-conic-gradient(color-mix(in_srgb,var(--color-secondary)_8%,transparent)_0%_25%,transparent_0%_50%)] bg-[length:14px_14px]{% else %}bg-surface{% endif %}">
+                        <img
+                            src="{{ item.current_url }}"
+                            alt="{{ item.spec.label }}"
+                            class="{{ item.spec.preview_aspect_class }} max-h-32 rounded-lg {% if item.spec.checkerboard %}object-contain{% else %}object-cover{% endif %}"
+                            onerror="this.onerror=null;this.src='{{ item.default_url }}';"
+                        />
+                    </div>
+                    <div class="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                        <span class="rounded-md bg-primary/10 px-2 py-0.5 text-primary tabular-nums">{{ item.spec.recommended_size }}</span>
+                        <span class="rounded-md border border-secondary/12 bg-surface px-2 py-0.5 text-secondary/75">{{ item.spec.aspect_label }}</span>
+                    </div>
+                    <p class="text-[11px] leading-relaxed text-secondary/75">
+                        <strong class="text-secondary">أين تظهر:</strong> {{ item.spec.where_used }}
+                    </p>
+                    <p class="mt-1 text-[11px] leading-relaxed text-secondary/65">{{ item.spec.hint }}</p>
+                </div>
+                {% endfor %}
+            </div>
+        </article>
+
         <!-- Light Theme Palette -->
         <article class="atelier-card atelier-hover p-6">
             <div class="mb-4 flex items-center justify-between gap-3">

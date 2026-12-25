@@ -1,7 +1,12 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.http import Http404, HttpResponse
+from django.http import (
+    Http404,
+    HttpResponse,
+    HttpResponsePermanentRedirect,
+    HttpResponseRedirect,
+)
 from django.templatetags.static import static as static_url
 from django.urls import include, path, reverse
 from django.views.generic import RedirectView
@@ -20,6 +25,14 @@ sitemaps = {
     "categories": CategorySitemap,
     "products": ProductSitemap,
 }
+
+
+def favicon_redirect(request):
+    """Redirect /favicon.ico to the custom uploaded favicon (302) or default static PNG (301)."""
+    store_settings = StoreSettings.get_current()
+    if store_settings.site_favicon:
+        return HttpResponseRedirect(store_settings.site_favicon.url)
+    return HttpResponsePermanentRedirect(static_url("images/favicon.png"))
 
 
 def robots_txt(request):
@@ -198,11 +211,7 @@ urlpatterns = [
     path("robots.txt", robots_txt, name="robots"),
     path("llms.txt", llms_txt, name="llms-txt"),
     path("<slug:key>.txt", indexnow_key_txt, name="indexnow-key"),
-    path(
-        "favicon.ico",
-        RedirectView.as_view(url=static_url("images/favicon.png"), permanent=True),
-        name="favicon",
-    ),
+    path("favicon.ico", favicon_redirect, name="favicon"),
 ]
 
 if settings.DEBUG:

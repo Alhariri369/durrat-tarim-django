@@ -6,7 +6,7 @@
 <div class="relative isolate overflow-hidden border-b border-secondary/10 gradient-hero">
     <div class="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
         <img
-            src="{% static 'images/hero-bg.webp' %}"
+            src="{% if site_settings.hero_background %}{{ site_settings.hero_background.url }}{% else %}{% static 'images/hero-bg.webp' %}{% endif %}"
             alt=""
             width="1920"
             height="1080"

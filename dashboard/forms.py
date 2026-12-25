@@ -5,7 +5,12 @@ from django.core.files.uploadedfile import UploadedFile
 from django.db.models import Case, IntegerField, Q, Value, When
 
 from accounts.models import User
-from catalog.image_storage import _validate_image
+from catalog.image_storage import (
+    SITE_IMAGE_FIELDS,
+    SITE_IMAGE_SPECS,
+    _validate_image,
+    validate_site_image,
+)
 from catalog.models import Category, FeaturedProduct, Product, StoreSettings
 from support.models import Ticket
 
@@ -681,6 +686,27 @@ DARK_COLOR_FIELDS = (
 )
 
 
+def _site_image_widget(field_name: str) -> forms.FileInput:
+    spec = SITE_IMAGE_SPECS[field_name]
+    return forms.FileInput(
+        attrs={
+            "class": FILE_CSS,
+            "accept": "image/jpeg,image/png,image/webp",
+            "data-image-input": f"site-{field_name}",
+            "data-site-field": field_name,
+            "data-min-w": str(spec["min_width"]),
+            "data-min-h": str(spec["min_height"]),
+            "data-max-w": str(spec["max_width"]),
+            "data-max-h": str(spec["max_height"]),
+            "data-min-ratio": str(spec["min_ratio"]),
+            "data-max-ratio": str(spec["max_ratio"]),
+            "data-max-bytes": str(spec["max_bytes"]),
+            "data-recommended": spec["recommended_size"],
+            "data-aspect-label": spec["aspect_label"],
+        }
+    )
+
+
 class DashboardStoreSettingsForm(forms.ModelForm):
     class Meta:
         model = StoreSettings
@@ -690,6 +716,7 @@ class DashboardStoreSettingsForm(forms.ModelForm):
             "whatsapp_number",
             "address_ar",
             "address_en",
+            *SITE_IMAGE_FIELDS,
             *LIGHT_COLOR_FIELDS,
             *DARK_COLOR_FIELDS,
             "contact_cooldown_seconds",
@@ -725,6 +752,7 @@ class DashboardStoreSettingsForm(forms.ModelForm):
             "address_en": forms.Textarea(
                 attrs={"class": TEXTAREA_CSS, "dir": "ltr", "rows": 2}
             ),
+            **{field: _site_image_widget(field) for field in SITE_IMAGE_FIELDS},
             "contact_cooldown_seconds": forms.NumberInput(
                 attrs={"class": f"{INPUT_CSS} tabular-nums", "dir": "ltr", "min": "0"}
             ),
@@ -746,6 +774,17 @@ class DashboardStoreSettingsForm(forms.ModelForm):
                 for field in (*LIGHT_COLOR_FIELDS, *DARK_COLOR_FIELDS)
             },
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        for field_name in SITE_IMAGE_FIELDS:
+            file_obj = cleaned.get(field_name)
+            if isinstance(file_obj, UploadedFile):
+                try:
+                    validate_site_image(file_obj, field_name)
+                except ValidationError as exc:
+                    self.add_error(field_name, exc)
+        return cleaned
 
     def clean_contact_daily_limit(self):
         val = self.cleaned_data.get("contact_daily_limit")
