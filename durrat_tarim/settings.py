@@ -64,6 +64,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "durrat_tarim.middleware.SeoHeadersMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "durrat_tarim.middleware.PublicEdgeCacheMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -109,7 +110,11 @@ if USE_REMOTE_DB and all(
             "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
             "PORT": os.getenv("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": 300,
-            "CONN_HEALTH_CHECKS": True,
+            "CONN_HEALTH_CHECKS": os.getenv(
+                "POSTGRES_CONN_HEALTH_CHECKS",
+                "False" if os.getenv("VERCEL") else "True",
+            )
+            == "True",
             "DISABLE_SERVER_SIDE_CURSORS": True,
             "OPTIONS": {
                 "prepare_threshold": None,
@@ -317,6 +322,8 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # Allow WhiteNoise to serve directly from STATICFILES_DIRS & app static dirs
 # on Vercel (where legacy vercel.json `builds` skips collectstatic).
 WHITENOISE_USE_FINDERS = True
+WHITENOISE_MAX_AGE = _env_int("WHITENOISE_MAX_AGE", 86400)
+CATALOG_CACHE_TTL = _env_int("CATALOG_CACHE_TTL", 60 if USE_REMOTE_DB else 0)
 
 # AWS_QUERYSTRING_AUTH = False  # no signed URLs — bucket must be public
 

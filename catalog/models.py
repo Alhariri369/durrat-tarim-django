@@ -2,6 +2,7 @@ import re
 import uuid
 from pathlib import Path
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, URLValidator
 from django.db import models
@@ -9,6 +10,27 @@ from django.urls import reverse
 from django.utils import timezone
 
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+STOREFRONT_VERSION_KEY = "catalog_storefront_version"
+CATEGORY_TREE_CACHE_KEY = "catalog_active_category_tree"
+
+
+def get_storefront_cache_version() -> int:
+    from django.core.cache import cache
+
+    version = cache.get(STOREFRONT_VERSION_KEY)
+    if version is None:
+        cache.set(STOREFRONT_VERSION_KEY, 1, timeout=None)
+        return 1
+    return int(version)
+
+
+def bump_storefront_cache_version() -> None:
+    from django.core.cache import cache
+
+    try:
+        cache.incr(STOREFRONT_VERSION_KEY)
+    except ValueError:
+        cache.set(STOREFRONT_VERSION_KEY, 2, timeout=None)
 
 
 def _unique_filename(instance, filename):
@@ -88,11 +110,24 @@ class Category(models.Model):
         return len(self.get_ancestors())
 
     @classmethod
-    def active_category_ids(cls):
-        rows = cls.objects.values_list("id", "parent_id", "is_active")
+    def active_category_tree(cls):
+        from django.core.cache import cache
+
+        ttl = getattr(settings, "CATALOG_CACHE_TTL", 0)
+        if ttl > 0:
+            cached = cache.get(CATEGORY_TREE_CACHE_KEY)
+            if cached is not None:
+                return cached
+
+        rows = cls.objects.values_list("id", "parent_id", "is_active", "name_ar", "slug")
         nodes = {
-            cat_id: (parent_id, is_active)
-            for cat_id, parent_id, is_active in rows
+            row[0]: (
+                row[1],
+                row[2],
+                row[3] if len(row) > 3 else "",
+                row[4] if len(row) > 4 else "",
+            )
+            for row in rows
         }
         memo = {}
 
@@ -116,7 +151,7 @@ class Category(models.Model):
                     break
                 visited.add(curr)
                 path.append(curr)
-                parent_id, active = node
+                parent_id, active, _, _ = node
                 if not active:
                     result = False
                     break
@@ -125,7 +160,49 @@ class Category(models.Model):
                 memo[node_id] = result
             return result
 
-        return {cat_id for cat_id in nodes if is_chain_active(cat_id)}
+        active_ids = {cat_id for cat_id in nodes if is_chain_active(cat_id)}
+        nodes_by_id = {
+            cat_id: (nodes[cat_id][0], nodes[cat_id][2], nodes[cat_id][3])
+            for cat_id in active_ids
+        }
+        result = (active_ids, nodes_by_id)
+        if ttl > 0:
+            cache.set(CATEGORY_TREE_CACHE_KEY, result, timeout=ttl)
+        return result
+
+    @classmethod
+    def active_category_ids(cls):
+        active_ids, _ = cls.active_category_tree()
+        return active_ids
+
+    @classmethod
+    def get_path_tuples(cls, category_id, nodes_by_id=None):
+        """Return [(name_ar, slug), ...] from root down to category_id using
+        the preloaded active category map without extra DB queries."""
+        if category_id is None:
+            return []
+        if nodes_by_id is None:
+            _, nodes_by_id = cls.active_category_tree()
+        path = []
+        visited = set()
+        curr = category_id
+        while curr is not None and curr not in visited:
+            node = nodes_by_id.get(curr)
+            if node is None:
+                break
+            visited.add(curr)
+            parent_id, name_ar, slug = node
+            path.append((name_ar, slug))
+            curr = parent_id
+        path.reverse()
+        return path
+
+    @classmethod
+    def invalidate_tree_cache(cls):
+        from django.core.cache import cache
+
+        cache.delete(CATEGORY_TREE_CACHE_KEY)
+        bump_storefront_cache_version()
 
     @classmethod
     def leaf_queryset(cls):
@@ -238,6 +315,12 @@ class Category(models.Model):
         self.clean()
         self.updated_at = timezone.now()
         super().save(*args, **kwargs)
+        self.invalidate_tree_cache()
+
+    def delete(self, *args, **kwargs):
+        result = super().delete(*args, **kwargs)
+        self.invalidate_tree_cache()
+        return result
 
     def __str__(self):
         return self.name_ar
@@ -300,6 +383,12 @@ class Product(models.Model):
         self.clean()
         self.updated_at = timezone.now()
         super().save(*args, **kwargs)
+        bump_storefront_cache_version()
+
+    def delete(self, *args, **kwargs):
+        result = super().delete(*args, **kwargs)
+        bump_storefront_cache_version()
+        return result
 
     def __str__(self):
         return self.name_ar
@@ -485,6 +574,12 @@ class FeaturedProduct(models.Model):
         self.clean()
         self.updated_at = timezone.now()
         super().save(*args, **kwargs)
+        bump_storefront_cache_version()
+
+    def delete(self, *args, **kwargs):
+        result = super().delete(*args, **kwargs)
+        bump_storefront_cache_version()
+        return result
 
     def __str__(self):
         if self.product_id:
@@ -629,6 +724,7 @@ class StoreSettings(models.Model):
         from django.core.cache import cache
 
         cache.delete("store_settings_current")
+        bump_storefront_cache_version()
 
     def __str__(self):
         return "إعدادات المتجر"

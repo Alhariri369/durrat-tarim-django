@@ -1,3 +1,4 @@
+{% if is_store_authenticated %}
 <form
     method="post"
     data-favorite-form
@@ -63,3 +64,57 @@
     </button>
     {% endif %}
 </form>
+{% else %}
+<div class="{% if variant == 'icon' %}inline-flex{% else %}w-full{% endif %}">
+    {% if variant == "icon" %}
+    <a
+        href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}"
+        rel="nofollow"
+        data-icon-only
+        aria-label="إضافة {{ product.name_ar }} إلى المفضلة"
+        class="relative flex h-11 w-11 items-center justify-center rounded-full border border-secondary/12 bg-surface/92 text-secondary/70 shadow-sm backdrop-blur-xs transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
+    >
+        <svg
+            data-fav-icon
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            aria-hidden="true"
+        >
+            <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+            />
+        </svg>
+    </a>
+    {% else %}
+    <a
+        href="{% url 'account_login' %}?next={{ request.get_full_path|urlencode }}"
+        rel="nofollow"
+        class="relative inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-secondary/15 bg-surface px-5 py-3 text-sm font-bold text-secondary/80 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
+    >
+        <svg
+            data-fav-icon
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-4 w-4 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+        >
+            <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+            />
+        </svg>
+        <span data-fav-label>إضافة إلى المفضلة</span>
+    </a>
+    {% endif %}
+</div>
+{% endif %}

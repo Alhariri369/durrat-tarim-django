@@ -1557,3 +1557,178 @@ class SmokeTestScriptTests(SimpleTestCase):
         exit_code = smoke_test.main(["--base-url", "https://example.org", "--timeout", "9"])
         self.assertEqual(exit_code, 0)
         mock_run.assert_called_once_with(base_url="https://example.org", timeout=9.0)
+
+
+class SpeedOptimizationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        tiny_gif = (
+            b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!"
+            b"\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00"
+            b"\x00\x02\x02D\x01\x00;"
+        )
+        cls.root_cat = Category.objects.create(
+            name_ar="أزياء",
+            slug="speed-fashion",
+            image=SimpleUploadedFile("root.gif", tiny_gif, content_type="image/gif"),
+        )
+        cls.mid_cat = Category.objects.create(
+            parent=cls.root_cat,
+            name_ar="جلابيات",
+            slug="speed-jalabiyas",
+            image=SimpleUploadedFile("mid.gif", tiny_gif, content_type="image/gif"),
+        )
+        cls.leaf_cat = Category.objects.create(
+            parent=cls.mid_cat,
+            name_ar="مطرزة",
+            slug="speed-embroidered",
+            image=SimpleUploadedFile("leaf.gif", tiny_gif, content_type="image/gif"),
+        )
+        cls.product = Product.objects.create(
+            name_ar="فستان تجربة السرعة",
+            slug="speed-test-dress",
+            category=cls.leaf_cat,
+            price_sar=Decimal("250.00"),
+            image=SimpleUploadedFile("prod.gif", tiny_gif, content_type="image/gif"),
+        )
+        cls.featured = FeaturedProduct.objects.create(
+            slide_type=FeaturedProduct.SlideType.PRODUCT,
+            product=cls.product,
+            headline_ar="عرض السرعة",
+        )
+        cls.user = User.objects.create_user(
+            email="speed@example.com",
+            password="StrongPassword123!",
+        )
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        self._media_dir = tempfile.TemporaryDirectory(
+            prefix="durrat-speed-media-", dir=str(settings.BASE_DIR)
+        )
+        self.addCleanup(self._media_dir.cleanup)
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self._override = override_settings(MEDIA_ROOT=Path(self._media_dir.name))
+        self._override.enable()
+        self.addCleanup(self._override.disable)
+
+    def test_anonymous_storefront_and_crawler_routes_emit_cdn_cache_headers_without_cookie(self):
+        storefront_urls = [
+            "/",
+            "/products/",
+            "/products/types/",
+            reverse("product-type", args=[self.leaf_cat.slug]),
+            reverse("product-detail", args=[self.product.pk]),
+        ]
+        for url in storefront_urls:
+            with self.subTest(url=url):
+                resp = self.client.get(url, HTTP_HOST="durrattarim.com")
+                self.assertEqual(resp.status_code, 200)
+                cc = resp.headers.get("Cache-Control", "")
+                self.assertIn("public", cc)
+                self.assertIn("s-maxage=300", cc)
+                self.assertEqual(
+                    resp.headers.get("Vercel-CDN-Cache-Control"),
+                    "public, s-maxage=300, stale-while-revalidate=3600",
+                )
+                self.assertIn("app;dur=", resp.headers.get("Server-Timing", ""))
+                self.assertFalse(resp.cookies)
+                self.assertNotIn("Set-Cookie", resp.headers)
+                vary_tokens = [
+                    t.strip().lower()
+                    for t in resp.headers.get("Vary", "").split(",")
+                    if t.strip()
+                ]
+                self.assertNotIn("cookie", vary_tokens)
+
+        html = self.client.get("/", HTTP_HOST="durrattarim.com").content.decode("utf-8")
+        self.assertNotIn("data-favorite-form", html)
+        self.assertIn('href="https://ik.imagekit.io"', html)
+        self.assertIn("cv-below-fold", html)
+
+        for crawler_url in ("/robots.txt", "/llms.txt", "/sitemap.xml", "/sitemap-products.xml"):
+            with self.subTest(url=crawler_url):
+                resp = self.client.get(crawler_url, HTTP_HOST="durrattarim.com")
+                self.assertEqual(resp.status_code, 200)
+                self.assertIn("s-maxage=3600", resp.headers.get("Cache-Control", ""))
+                self.assertIn("app;dur=", resp.headers.get("Server-Timing", ""))
+                self.assertFalse(resp.cookies)
+
+    def test_authenticated_storefront_is_private_and_keeps_csrf_favorite_form(self):
+        self.client.force_login(self.user)
+        resp = self.client.get("/", HTTP_HOST="durrattarim.com")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers.get("Cache-Control"), "private, no-cache")
+        self.assertNotIn("Vercel-CDN-Cache-Control", resp.headers)
+        vary_tokens = [
+            t.strip().lower()
+            for t in resp.headers.get("Vary", "").split(",")
+            if t.strip()
+        ]
+        self.assertIn("cookie", vary_tokens)
+        html = resp.content.decode("utf-8")
+        self.assertIn("data-favorite-form", html)
+        self.assertIn("csrfmiddlewaretoken", html)
+
+    def test_dynamic_and_private_routes_are_never_publicly_cdn_cached(self):
+        for url in ("/health/", "/contact/", "/auth/login/", "/products/search/?q=فستان"):
+            with self.subTest(url=url):
+                resp = self.client.get(url, HTTP_HOST="durrattarim.com")
+                self.assertEqual(resp.status_code, 200)
+                self.assertNotIn("public", resp.headers.get("Cache-Control", "").lower())
+                self.assertNotIn("Vercel-CDN-Cache-Control", resp.headers)
+                self.assertIn("app;dur=", resp.headers.get("Server-Timing", ""))
+
+    @override_settings(CATALOG_CACHE_TTL=60)
+    def test_category_tree_and_home_cache_hit_and_invalidate_on_mutations(self):
+        StoreSettings.get_current()
+        # Prime caches
+        self.assertEqual(len(Category.active_category_ids()), 3)
+        with self.assertNumQueries(0):
+            self.assertEqual(len(Category.active_category_ids()), 3)
+
+        first_home = self.client.get("/", HTTP_HOST="durrattarim.com")
+        self.assertEqual(first_home.status_code, 200)
+        with self.assertNumQueries(0):
+            cached_home = self.client.get("/", HTTP_HOST="durrattarim.com")
+        self.assertEqual(cached_home.status_code, 200)
+        self.assertContains(cached_home, "فستان تجربة السرعة")
+
+        # Updating product invalidates home cache
+        self.product.name_ar = "فستان محدث بعد الكاش"
+        self.product.save()
+        refreshed_home = self.client.get("/", HTTP_HOST="durrattarim.com")
+        self.assertContains(refreshed_home, "فستان محدث بعد الكاش")
+
+        # Updating category invalidates tree cache
+        tiny_gif = (
+            b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!"
+            b"\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00"
+            b"\x00\x02\x02D\x01\x00;"
+        )
+        new_cat = Category.objects.create(
+            name_ar="إكسسوارات",
+            slug="speed-accessories",
+            image=SimpleUploadedFile("acc.gif", tiny_gif, content_type="image/gif"),
+        )
+        self.assertIn(new_cat.pk, Category.active_category_ids())
+        new_cat.delete()
+        self.assertNotIn(new_cat.pk, Category.active_category_ids())
+
+    @override_settings(CATALOG_CACHE_TTL=60)
+    def test_product_details_builds_multilevel_breadcrumbs_without_n_plus_one(self):
+        StoreSettings.get_current()
+        Category.active_category_tree()
+        url = reverse("product-detail", args=[self.product.pk])
+        # Product detail query + related products query (+ optional category.full_path ancestor walk for depth=2).
+        # Breadcrumbs themselves must come from cached active_category_tree with 0 extra queries.
+        with self.assertNumQueries(3):
+            resp = self.client.get(url, HTTP_HOST="durrattarim.com")
+        self.assertEqual(resp.status_code, 200)
+        breadcrumbs = resp.context["breadcrumbs"]
+        self.assertEqual(
+            [name for name, _ in breadcrumbs],
+            ["الرئيسية", "التصنيفات", "أزياء", "جلابيات", "مطرزة", self.product.name_ar],
+        )

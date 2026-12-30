@@ -34,11 +34,14 @@
             {% endif %}
                 {% if item.banner_image %}
                 <img
-                    src="{{ item.banner_image.url }}?tr=w-1600,f-webp,q-85"
+                    src="{{ item.banner_image.url }}?tr=w-1200,f-auto,q-80"
+                    srcset="{{ item.banner_image.url }}?tr=w-768,f-auto,q-78 768w, {{ item.banner_image.url }}?tr=w-1440,f-auto,q-80 1440w"
+                    sizes="(max-width: 768px) 100vw, 1280px"
                     alt="{% if item.show_headline and item.headline_ar %}{{ item.headline_ar }}{% else %}عرض مميز من درة تريم{% endif %}"
                     width="1600"
                     height="760"
-                    {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
+                    decoding="async"
+                    {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy" fetchpriority="low"{% endif %}
                     onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
                     class="h-full w-full object-cover {% if item.link_url %}transition-transform duration-500 group-hover:scale-[1.02]{% endif %}"
                 />
@@ -172,11 +175,14 @@
                 >
                     {% if item.product.image %}
                     <img
-                        src="{{ item.product.image.url }}?tr=w-1000,f-webp,q-85"
+                        src="{{ item.product.image.url }}?tr=w-800,f-auto,q-80"
+                        srcset="{{ item.product.image.url }}?tr=w-480,f-auto,q-76 480w, {{ item.product.image.url }}?tr=w-900,f-auto,q-80 900w"
+                        sizes="(max-width: 768px) 100vw, 448px"
                         alt="{{ item.product.name_ar }}"
                         width="800"
                         height="1000"
-                        {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
+                        decoding="async"
+                        {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy" fetchpriority="low"{% endif %}
                         onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
                         class="h-full w-full object-cover"
                     />
@@ -186,7 +192,7 @@
                         alt="{{ item.product.name_ar }}"
                         width="800"
                         height="1000"
-                        {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
+                        {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy" fetchpriority="low"{% endif %}
                         class="h-full w-full object-cover"
                     />
                     {% endif %}

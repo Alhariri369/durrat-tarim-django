@@ -52,11 +52,12 @@
                         class="relative aspect-3/4 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-surface transition-[border-color,opacity] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:w-full {% if forloop.first %}border-primary opacity-100{% else %}border-secondary/12 opacity-75 hover:border-primary/50 hover:opacity-100{% endif %}"
                     >
                         <img
-                            src="{{ img.url }}?tr=w-160,h-213,fo-auto,f-webp,q-70"
+                            src="{{ img.url }}?tr=w-160,h-213,fo-auto,f-auto,q-70"
                             alt=""
                             width="160"
                             height="213"
-                            {% if forloop.first %}loading="eager"{% else %}loading="lazy" decoding="async"{% endif %}
+                            decoding="async"
+                            {% if forloop.first %}loading="eager"{% else %}loading="lazy"{% endif %}
                             onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
                             class="h-full w-full object-cover"
                         />
@@ -74,7 +75,7 @@
                         {% if gallery_images %}
                         <img
                             data-gallery-main
-                            src="{{ gallery_images.0.url }}?tr=w-1200,f-webp,q-85"
+                            src="{{ gallery_images.0.url }}?tr=w-1000,f-auto,q-80"
                             alt="{{ gallery_images.0.alt }}"
                             width="900"
                             height="1200"
@@ -202,10 +203,12 @@
                 <div class="relative flex max-h-[90vh] max-w-4xl flex-col items-center">
                     <img
                         data-lightbox-img
-                        src="{{ gallery_images.0.url }}?tr=w-1200,f-webp,q-85"
+                        src="{{ gallery_images.0.url }}?tr=w-1200,f-auto,q-80"
                         alt="{{ gallery_images.0.alt }}"
                         width="900"
                         height="1200"
+                        loading="lazy"
+                        decoding="async"
                         onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
                         class="max-h-[82vh] w-auto rounded-xl object-contain shadow-lg"
                     />
