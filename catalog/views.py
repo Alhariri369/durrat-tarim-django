@@ -1,7 +1,9 @@
 from urllib.parse import urlencode
 
 from allauth.account.models import EmailAddress
+from django.conf import settings
 from django.contrib import messages
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import DatabaseError, connection
 from django.db.models import (
@@ -23,7 +25,14 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .models import Category, Favorite, FeaturedProduct, Product, ProductImage
+from .models import (
+    Category,
+    Favorite,
+    FeaturedProduct,
+    Product,
+    ProductImage,
+    get_storefront_cache_version,
+)
 from .utils import normalize_arabic
 from .whatsapp import (
     MAX_FAVORITES_PER_MESSAGE,
@@ -257,55 +266,70 @@ def health(request):
 def home(request):
     """Landing page: latest products, active root categories and the featured
     slider (FeaturedProduct rows flagged in the admin)."""
-    active_ids = Category.active_category_ids()
-    products = list(
-        _public_products(request.user, active_category_ids=active_ids).order_by(
-            "-created_at", "-id"
-        )[:LATEST_PRODUCTS_LIMIT]
+    ttl = getattr(settings, "CATALOG_CACHE_TTL", 0)
+    is_anon = not request.user.is_authenticated
+    cache_key = (
+        f"storefront_home_v{get_storefront_cache_version()}"
+        if is_anon and ttl > 0
+        else None
     )
-    categories = _annotated_categories(
-        Category.objects.filter(parent__isnull=True, id__in=active_ids),
-        active_ids,
-    ).order_by("display_order", "name_ar")
-    featured = list(
-        FeaturedProduct.objects.filter(
-            Q(
-                slide_type=FeaturedProduct.SlideType.PRODUCT,
-                product__is_active=True,
-                product__category_id__in=active_ids,
-            )
-            | Q(
-                slide_type=FeaturedProduct.SlideType.BANNER,
-                banner_image__gt="",
-            ),
-            is_active=True,
-            is_hidden=False,
+    cached_payload = cache.get(cache_key) if cache_key else None
+    if cached_payload is not None:
+        products, categories, featured = cached_payload
+    else:
+        active_ids = Category.active_category_ids()
+        products = list(
+            _public_products(request.user, active_category_ids=active_ids).order_by(
+                "-created_at", "-id"
+            )[:LATEST_PRODUCTS_LIMIT]
         )
-        .select_related("product", "product__category")
-        .order_by("display_order", "id")
-    )
-    favorite_ids = set()
-    favorite_counts = {}
-    product_ids = [item.product_id for item in featured if item.product_id]
-    if product_ids:
-        favorite_counts = dict(
-            Favorite.objects.filter(product_id__in=product_ids)
-            .values_list("product_id")
-            .annotate(total=Count("id"))
+        categories = list(
+            _annotated_categories(
+                Category.objects.filter(parent__isnull=True, id__in=active_ids),
+                active_ids,
+            ).order_by("display_order", "name_ar")
         )
-        if request.user.is_authenticated:
-            favorite_ids = set(
-                Favorite.objects.filter(
-                    user=request.user, product_id__in=product_ids
-                ).values_list("product_id", flat=True)
+        featured = list(
+            FeaturedProduct.objects.filter(
+                Q(
+                    slide_type=FeaturedProduct.SlideType.PRODUCT,
+                    product__is_active=True,
+                    product__category_id__in=active_ids,
+                )
+                | Q(
+                    slide_type=FeaturedProduct.SlideType.BANNER,
+                    banner_image__gt="",
+                ),
+                is_active=True,
+                is_hidden=False,
             )
-    for index, item in enumerate(featured):
-        if item.product_id:
-            item.product.is_favorite = item.product_id in favorite_ids
-            item.product.favorite_count = favorite_counts.get(item.product_id, 0)
-        item.hidden = "" if index == 0 else "hidden"
-        item.aria_hidden = "false" if index == 0 else "true"
-        item.aria_current = "true" if index == 0 else "false"
+            .select_related("product", "product__category")
+            .order_by("display_order", "id")
+        )
+        favorite_ids = set()
+        favorite_counts = {}
+        product_ids = [item.product_id for item in featured if item.product_id]
+        if product_ids:
+            favorite_counts = dict(
+                Favorite.objects.filter(product_id__in=product_ids)
+                .values_list("product_id")
+                .annotate(total=Count("id"))
+            )
+            if request.user.is_authenticated:
+                favorite_ids = set(
+                    Favorite.objects.filter(
+                        user=request.user, product_id__in=product_ids
+                    ).values_list("product_id", flat=True)
+                )
+        for index, item in enumerate(featured):
+            if item.product_id:
+                item.product.is_favorite = item.product_id in favorite_ids
+                item.product.favorite_count = favorite_counts.get(item.product_id, 0)
+            item.hidden = "" if index == 0 else "hidden"
+            item.aria_hidden = "false" if index == 0 else "true"
+            item.aria_current = "true" if index == 0 else "false"
+        if cache_key:
+            cache.set(cache_key, (products, categories, featured), timeout=ttl)
 
     return render(
         request,
@@ -430,11 +454,21 @@ def search_products(request):
 
 
 def get_all_types(request):
-    active_ids = Category.active_category_ids()
-    categories = _annotated_categories(
-        Category.objects.filter(parent__isnull=True, id__in=active_ids),
-        active_ids,
-    ).order_by("display_order", "name_ar")
+    ttl = getattr(settings, "CATALOG_CACHE_TTL", 0)
+    cache_key = (
+        f"storefront_types_v{get_storefront_cache_version()}" if ttl > 0 else None
+    )
+    categories = cache.get(cache_key) if cache_key else None
+    if categories is None:
+        active_ids = Category.active_category_ids()
+        categories = list(
+            _annotated_categories(
+                Category.objects.filter(parent__isnull=True, id__in=active_ids),
+                active_ids,
+            ).order_by("display_order", "name_ar")
+        )
+        if cache_key:
+            cache.set(cache_key, categories, timeout=ttl)
     return render(
         request,
         "types.html",
@@ -451,7 +485,7 @@ def get_all_types(request):
 
 
 def get_type_products(request, type_name):
-    active_ids = Category.active_category_ids()
+    active_ids, nodes_by_id = Category.active_category_tree()
     category = get_object_or_404(
         Category.objects.select_related("parent"),
         pk__in=active_ids,
@@ -461,8 +495,8 @@ def get_type_products(request, type_name):
         ("الرئيسية", "/"),
         ("التصنيفات", reverse("product-types")),
     ] + [
-        (c.name_ar, reverse("product-type", args=[c.slug]))
-        for c in category.get_path_categories()
+        (name_ar, reverse("product-type", args=[slug]))
+        for name_ar, slug in Category.get_path_tuples(category.pk, nodes_by_id)
     ]
     is_folder = category.children.exists()
     if is_folder:
@@ -516,8 +550,11 @@ def get_type_products(request, type_name):
 
 
 def product_details(request, pk):
+    active_ids, nodes_by_id = Category.active_category_tree()
     product = get_object_or_404(
-        _public_products(request.user).prefetch_related(
+        _public_products(request.user, active_category_ids=active_ids)
+        .select_related("category__parent__parent")
+        .prefetch_related(
             Prefetch(
                 "images",
                 queryset=ProductImage.objects.order_by("display_order", "id"),
@@ -531,8 +568,10 @@ def product_details(request, pk):
             ("التصنيفات", reverse("product-types")),
         ]
         + [
-            (c.name_ar, reverse("product-type", args=[c.slug]))
-            for c in product.category.get_path_categories()
+            (name_ar, reverse("product-type", args=[slug]))
+            for name_ar, slug in Category.get_path_tuples(
+                product.category_id, nodes_by_id
+            )
         ]
         + [(product.name_ar, reverse("product-detail", args=[product.pk]))]
     )
@@ -562,7 +601,7 @@ def product_details(request, pk):
             )
 
     related_products = list(
-        _public_products(request.user)
+        _public_products(request.user, active_category_ids=active_ids)
         .filter(category_id=product.category_id)
         .exclude(pk=product.pk)
         .order_by("-created_at", "-id")[:4]

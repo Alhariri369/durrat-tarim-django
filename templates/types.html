@@ -45,11 +45,14 @@
         >
             {% if category.image %}
             <img
-                src="{{ category.image.url }}?tr=w-600,f-webp,q-80"
+                src="{{ category.image.url }}?tr=w-480,f-auto,q-75"
+                srcset="{{ category.image.url }}?tr=w-320,f-auto,q-75 320w, {{ category.image.url }}?tr=w-600,f-auto,q-75 600w"
+                sizes="(max-width: 640px) 33vw, (max-width: 1024px) 25vw, 300px"
                 alt="{{ category.name_ar }}"
                 width="600"
                 height="750"
                 loading="lazy"
+                decoding="async"
                 onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
                 class="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
             />

@@ -10,11 +10,14 @@
         >
             {% if product.image %}
             <img
-                src="{{ product.image.url }}?tr=w-600,f-webp,q-80"
+                src="{{ product.image.url }}?tr=w-480,f-auto,q-75"
+                srcset="{{ product.image.url }}?tr=w-320,f-auto,q-75 320w, {{ product.image.url }}?tr=w-600,f-auto,q-75 600w"
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 300px"
                 alt="{{ product.name_ar }}"
                 width="600"
                 height="600"
                 loading="lazy"
+                decoding="async"
                 onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
                 class="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
             />

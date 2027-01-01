@@ -386,3 +386,9 @@ dialog.atelier-modal[open]:not([data-closing])::backdrop {
 [data-slide][hidden] {
     display: none !important;
 }
+
+/* ---------- Below-the-Fold Rendering Containment ---------- */
+.cv-below-fold {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 420px;
+}

@@ -5,6 +5,7 @@ index there with one sub-sitemap per section below.
 """
 
 from django.contrib.sitemaps import Sitemap
+from django.core.cache import cache
 from django.urls import reverse
 
 from .models import Category, Product, StoreSettings
@@ -35,11 +36,14 @@ class StaticViewSitemap(Sitemap):
         return item[1]
 
     def lastmod(self, item):
-        # Cache across the 4 static items so one sitemap render runs 1 query instead of 4.
         if self._cached_lastmod is False:
-            self._cached_lastmod = StoreSettings.objects.values_list(
-                "updated_at", flat=True
-            ).first()
+            cached_settings = cache.get("store_settings_current")
+            if cached_settings is not None:
+                self._cached_lastmod = cached_settings.updated_at
+            else:
+                self._cached_lastmod = StoreSettings.objects.values_list(
+                    "updated_at", flat=True
+                ).first()
         return self._cached_lastmod
 
 

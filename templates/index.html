@@ -106,11 +106,14 @@
         >
             {% if category.image %}
             <img
-                src="{{ category.image.url }}?tr=w-600,f-webp,q-80"
+                src="{{ category.image.url }}?tr=w-480,f-auto,q-75"
+                srcset="{{ category.image.url }}?tr=w-320,f-auto,q-75 320w, {{ category.image.url }}?tr=w-600,f-auto,q-75 600w"
+                sizes="(max-width: 640px) 33vw, (max-width: 1024px) 25vw, 300px"
                 alt="{{ category.name_ar }}"
                 width="600"
                 height="750"
                 loading="lazy"
+                decoding="async"
                 onerror="this.onerror=null;this.src='{% static 'images/product-placeholder.svg' %}';"
                 class="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
             />
@@ -221,7 +224,7 @@
 <!-- ============================================================
      HOW IT WORKS (ARCHITECTURAL 01 / 02 / 03)
      ============================================================ -->
-<section class="border-t border-secondary/8 py-14 md:py-20">
+<section class="cv-below-fold border-t border-secondary/8 py-14 md:py-20">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="mb-12 max-w-2xl reveal">
             <p class="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary">
@@ -275,7 +278,7 @@
 <!-- ============================================================
      CONCIERGE CONSULTATION BANNER
      ============================================================ -->
-<section class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+<section class="cv-below-fold mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
     <div
         class="rounded-2xl border border-gold/30 bg-secondary px-6 py-12 text-surface sm:px-12 md:py-14 reveal"
     >
@@ -318,7 +321,7 @@
 <!-- ============================================================
      FAQ ACCORDION
      ============================================================ -->
-<section class="mx-auto max-w-3xl px-4 py-14 sm:px-6 md:py-20 lg:px-8">
+<section class="cv-below-fold mx-auto max-w-3xl px-4 py-14 sm:px-6 md:py-20 lg:px-8">
     <div class="mb-10 reveal">
         <p class="mb-2 flex items-center gap-2.5 text-xs font-bold tracking-wide text-primary">
             <span class="h-px w-6 bg-gold" aria-hidden="true"></span>
